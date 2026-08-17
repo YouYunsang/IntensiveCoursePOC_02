@@ -1,0 +1,53 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c2b074813a14e5d4aaf34e3a79036e85, type: 3}
+  m_Name: MapPocSettings
+  m_EditorClassIdentifier: Assembly-CSharp::MapReconstruction.Poc.MapPocSettingsSO
+  _cellSize: 1.5
+  _initialGridWidth: 3
+  _initialGridHeight: 3
+  _maxGridWidth: 50
+  _maxGridHeight: 50
+  _gridFillColor: {r: 0.72, g: 0.71, b: 0.66, a: 1}
+  _gridLineColor: {r: 0.1, g: 0.1, b: 0.1, a: 1}
+  _cameraInitialYaw: 45
+  _cameraInitialPitch: 55
+  _cameraMinPitch: 25
+  _cameraMaxPitch: 80
+  _cameraInitialDistance: 12
+  _cameraMinDistance: 4
+  _cameraMaxDistance: 40
+  _cameraOrbitSensitivity: 0.18
+  _cameraPanSensitivity: 0.0025
+  _cameraZoomSensitivity: 0.01
+  _cameraFieldOfView: 45
+  _cameraBackgroundColor: {r: 0.04, g: 0.04, b: 0.045, a: 1}
+  _cameraNearClipPlane: 0.05
+  _cameraFarClipPlane: 250
+  _sunriseTime: 6
+  _sunsetTime: 20
+  _sunMaximumAltitude: 62
+  _sunStartAzimuth: 90
+  _sunEndAzimuth: 270
+  _sunMaximumIntensity: 1.2
+  _sunLightColor: {r: 1, g: 0.94, b: 0.82, a: 1}
+  _sunShadowStrength: 0.9
+  _sunVisualDistance: 18
+  _sunVisualScale: 0.8
+  _sunVisualColor: {r: 1, g: 0.82, b: 0.35, a: 1}
+  _nightAmbientIntensity: 0.15
+  _dayAmbientIntensity: 1
+  _invalidHighlightDuration: 0.2
+  _invalidHighlightLoops: 2
+  _selectedLiftHeight: 0.08
+  _selectionTweenDuration: 0.12
+  _maxSnapshotCount: 10
