@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1a25ef2b9f03cdf47b6688250671f89f, type: 3}
+  m_Name: Solution_Stage04
+  m_EditorClassIdentifier: Assembly-CSharp::MapReconstruction.Poc.MapSolutionSO
+  _entries:
+  - _solutionId: s4_hall
+    _definition: {fileID: 11400000, guid: 88f8b289cb5614d4c8347f189af6fc57, type: 2}
+    _anchorCoordinate: {x: 0, y: 0}
+    _rotationQuarterTurns: 1
+  - _solutionId: s4_house_w
+    _definition: {fileID: 11400000, guid: 8a28ff7b3f4360549898c7473d7360af, type: 2}
+    _anchorCoordinate: {x: -1, y: 0}
+    _rotationQuarterTurns: 1
+  - _solutionId: s4_house_se
+    _definition: {fileID: 11400000, guid: 8a28ff7b3f4360549898c7473d7360af, type: 2}
+    _anchorCoordinate: {x: 1, y: -1}
+    _rotationQuarterTurns: 3
+  - _solutionId: s4_road
+    _definition: {fileID: 11400000, guid: bb1e6d5433d9a6e4e9fa2da2ad1185f9, type: 2}
+    _anchorCoordinate: {x: -1, y: -1}
+    _rotationQuarterTurns: 1
+  - _solutionId: s4_water
+    _definition: {fileID: 11400000, guid: 4f2eee6db611e0e498b35a0ee49d0f92, type: 2}
+    _anchorCoordinate: {x: 1, y: 1}
+    _rotationQuarterTurns: 0

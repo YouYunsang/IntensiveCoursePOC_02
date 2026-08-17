@@ -43,6 +43,7 @@ namespace MapReconstruction.Poc
             _eventHub.PlacementsChanged += Refresh;
             _eventHub.SelectionChanged += HandleSelectionChanged;
             _eventHub.ValidationCompleted += HandleValidationCompleted;
+            _eventHub.DragPresentationChanged += HandleDragPresentationChanged;
             Refresh();
         }
 
@@ -54,6 +55,7 @@ namespace MapReconstruction.Poc
             _eventHub.PlacementsChanged -= Refresh;
             _eventHub.SelectionChanged -= HandleSelectionChanged;
             _eventHub.ValidationCompleted -= HandleValidationCompleted;
+            _eventHub.DragPresentationChanged -= HandleDragPresentationChanged;
 
             foreach (KeyValuePair<string, MapPlacementPresenter> pair in _presenterById)
                 pair.Value.Dispose();
@@ -148,6 +150,17 @@ namespace MapReconstruction.Poc
         }
 
         /// <summary>
+        /// 기존 배치물을 드래그로 들었을 때 원래 위치의 표현을 숨기고 Ghost만 보이게 합니다.
+        /// </summary>
+        private void HandleDragPresentationChanged(MapDragPresentationState state)
+        {
+            string sourceInstanceId = state != null && state.IsActive ? state.SourceInstanceId : null;
+
+            foreach (KeyValuePair<string, MapPlacementPresenter> pair in _presenterById)
+                pair.Value.SetDragSource(!string.IsNullOrWhiteSpace(sourceInstanceId) && pair.Key == sourceInstanceId);
+        }
+
+        /// <summary>
         /// 배치물 하나의 Primitive, MaterialPropertyBlock, Tween 수명을 캡슐화합니다.
         /// </summary>
         private sealed class MapPlacementPresenter : IDisposable
@@ -227,6 +240,15 @@ namespace MapReconstruction.Poc
                 _selectionTween = _root.transform
                     .DOLocalMoveY(targetY, _settings.SelectionTweenDuration)
                     .SetEase(Ease.OutQuad);
+            }
+
+            /// <summary>
+            /// 드래그 원본은 월드에서 숨겨 중복 표시를 막고 종료 시 다시 표시합니다.
+            /// </summary>
+            public void SetDragSource(bool isDragSource)
+            {
+                if (_root != null)
+                    _root.SetActive(!isDragSource);
             }
 
             /// <summary>

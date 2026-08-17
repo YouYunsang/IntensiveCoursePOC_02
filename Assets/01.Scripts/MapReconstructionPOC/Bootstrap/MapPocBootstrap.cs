@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -9,49 +8,34 @@ using UnityEngine.InputSystem.UI;
 namespace MapReconstruction.Poc
 {
     /// <summary>
-    /// POC의 유일한 Composition Root입니다. 각 시스템을 생성하고 단방향 의존성을 주입합니다.
+    /// POC의 유일한 Composition Root입니다. 시스템을 생성하고 단방향 의존성을 주입합니다.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class MapPocBootstrap : MonoBehaviour
     {
-        [SerializeField, Tooltip("Grid, Camera, Sun, Feedback 수치 설정입니다.")]
+        [SerializeField, Tooltip("Grid, Camera, Sun, Drag Feedback 수치 설정입니다.")]
         private MapPocSettingsSO _settings;
 
         [SerializeField, Tooltip("POC에서 배치 가능한 건물/도로/물 정의 카탈로그입니다.")]
         private MapPlaceableCatalogSO _placeableCatalog;
 
-        [SerializeField, Tooltip("현재 POC의 종류+좌표+회전 절대 정답 지도입니다.")]
-        private MapSolutionSO _solution;
-
-        [SerializeField, Tooltip("POC 시작 시 획득한 것으로 간주하고 UI에 보여줄 자연어 단서입니다.")]
-        private List<ClueDefinitionSO> _clues = new List<ClueDefinitionSO>();
+        [SerializeField, Tooltip("테스터가 진행할 다섯 문제 스테이지 카탈로그입니다.")]
+        private MapStageCatalogSO _stageCatalog;
 
         private MapGridPresenter _gridPresenter;
+        private MapGridExpansionPresenter _gridExpansionPresenter;
         private MapPlacementPresenterFactory _placementPresenterFactory;
+        private MapDragPreviewPresenter _dragPreviewPresenter;
         private MapPocViewModel _viewModel;
 
         /// <summary>
         /// Editor 제작 도구가 ScriptableObject 참조를 한 번에 연결할 때 사용합니다.
         /// </summary>
-        public void Configure(
-            MapPocSettingsSO settings,
-            MapPlaceableCatalogSO placeableCatalog,
-            MapSolutionSO solution,
-            IReadOnlyList<ClueDefinitionSO> clues)
+        public void Configure(MapPocSettingsSO settings, MapPlaceableCatalogSO placeableCatalog, MapStageCatalogSO stageCatalog)
         {
             _settings = settings;
             _placeableCatalog = placeableCatalog;
-            _solution = solution;
-            _clues = new List<ClueDefinitionSO>();
-
-            if (clues == null)
-                return;
-
-            for (int i = 0; i < clues.Count; i++)
-            {
-                if (clues[i] != null)
-                    _clues.Add(clues[i]);
-            }
+            _stageCatalog = stageCatalog;
         }
 
         /// <summary>
@@ -74,7 +58,9 @@ namespace MapReconstruction.Poc
         private void OnDestroy()
         {
             _viewModel?.Dispose();
+            _dragPreviewPresenter?.Dispose();
             _placementPresenterFactory?.Dispose();
+            _gridExpansionPresenter?.Dispose();
             _gridPresenter?.Dispose();
         }
 
@@ -83,15 +69,15 @@ namespace MapReconstruction.Poc
         /// </summary>
         private bool ValidateReferences()
         {
-            if (_settings == null || _placeableCatalog == null || _solution == null)
+            if (_settings == null || _placeableCatalog == null || _stageCatalog == null)
             {
-                Debug.LogError("[MapPocBootstrap] Settings, PlaceableCatalog, Solution 참조가 필요합니다.", this);
+                Debug.LogError("[MapPocBootstrap] Settings, PlaceableCatalog, StageCatalog 참조가 필요합니다.", this);
                 return false;
             }
 
-            if (_placeableCatalog.Definitions.Count == 0)
+            if (_placeableCatalog.Definitions.Count == 0 || _stageCatalog.Count == 0)
             {
-                Debug.LogError("[MapPocBootstrap] PlaceableCatalog에 배치물 정의가 없습니다.", this);
+                Debug.LogError("[MapPocBootstrap] Placeable 또는 Stage Catalog가 비어 있습니다.", this);
                 return false;
             }
 
@@ -107,36 +93,52 @@ namespace MapReconstruction.Poc
             MapGridModel gridModel = new MapGridModel(_settings);
             MapPlacementRepository repository = new MapPlacementRepository(gridModel, _placeableCatalog);
             MapCommandHistory commandHistory = new MapCommandHistory();
-            MapEditService editService = new MapEditService(gridModel, repository, commandHistory, eventHub);
-            MapValidationService validationService = new MapValidationService(repository, _solution);
+            MapEditService editService = new MapEditService(gridModel, repository, _placeableCatalog, commandHistory, eventHub);
+            MapValidationService validationService = new MapValidationService(repository, null);
             MapSnapshotService snapshotService = new MapSnapshotService(_settings.MaxSnapshotCount);
             MapTimeService timeService = new MapTimeService(eventHub);
+            MapStageService stageService = new MapStageService(
+                _stageCatalog,
+                gridModel,
+                repository,
+                editService,
+                validationService,
+                timeService,
+                eventHub);
+
+            if (!stageService.Initialize())
+            {
+                Debug.LogError("[MapPocBootstrap] 첫 Stage 초기화에 실패했습니다.", this);
+                enabled = false;
+                return;
+            }
 
             _viewModel = new MapPocViewModel(
                 gridModel,
                 repository,
                 _placeableCatalog,
-                _clues,
                 editService,
                 validationService,
                 snapshotService,
                 timeService,
+                stageService,
                 eventHub);
 
             Transform worldRoot = CreateWorldRoot();
             _gridPresenter = new MapGridPresenter(worldRoot, gridModel, _settings, eventHub);
+            _gridExpansionPresenter = new MapGridExpansionPresenter(worldRoot, gridModel, _settings, eventHub);
             _placementPresenterFactory = new MapPlacementPresenterFactory(
                 worldRoot,
                 repository,
                 _placeableCatalog,
                 _settings,
                 eventHub);
+            _dragPreviewPresenter = new MapDragPreviewPresenter(worldRoot, _placeableCatalog, _settings, eventHub);
 
             CreateCamera(eventHub, _viewModel);
             CreateSun(eventHub);
             EnsureEventSystem();
             CreateUi(_viewModel);
-
             timeService.PublishCurrentTime();
         }
 
@@ -151,7 +153,7 @@ namespace MapReconstruction.Poc
         }
 
         /// <summary>
-        /// Main Camera와 같은 GameObject의 Camera Controller를 생성해 입력 이벤트를 연결합니다.
+        /// Main Camera와 같은 GameObject의 Camera Controller와 지도 입력 Controller를 생성합니다.
         /// </summary>
         private void CreateCamera(MapEventHub eventHub, MapPocViewModel viewModel)
         {

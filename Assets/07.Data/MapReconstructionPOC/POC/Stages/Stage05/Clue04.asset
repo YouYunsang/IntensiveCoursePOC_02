@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4fa10427598f0384e9073a230e176d17, type: 3}
+  m_Name: Clue04
+  m_EditorClassIdentifier: Assembly-CSharp::MapReconstruction.Poc.ClueDefinitionSO
+  _id: s5_c4
+  _displayText: "\uBB3C\uC740 \uADF8 \uC9D1 \uBC14\uB85C \uBD81\uCABD\uC5D0 \uC788\uC5C8\uB2E4."
+  _speaker: "\uD604\uC7A5 \uC2A4\uCF00\uCE58"
+  _source: "\uD604\uC7A5 \uAE30\uB85D"
+  _relatedSolutionIds:
+  - s5_water
+  - s5_house

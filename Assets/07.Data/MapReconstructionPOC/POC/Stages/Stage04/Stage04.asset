@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3bbbc6bbacbe2b648bc1a8d66ad5e995, type: 3}
+  m_Name: Stage04
+  m_EditorClassIdentifier: Assembly-CSharp::MapReconstruction.Poc.MapStageDefinitionSO
+  _id: stage_04
+  _displayName: "\uB4A4\uC9D1\uD78C L\uC790 \uD68C\uAD00"
+  _objectiveText: "\uBE44\uC815\uD615 3\uCE78 \uD68C\uAD00\uC758 Anchor\uC640 90\uB3C4
+    \uD68C\uC804\uC744 \uC815\uD655\uD788 \uD574\uC11D\uD558\uC138\uC694."
+  _solution: {fileID: 11400000, guid: 10da791e9d335ba4da69229682e1a32d, type: 2}
+  _clues:
+  - {fileID: 11400000, guid: aade632b6f276f744a98fbae5280da7f, type: 2}
+  - {fileID: 11400000, guid: 35d7cb32d7d3dc9429d80fc1c9297c8a, type: 2}
+  - {fileID: 11400000, guid: 7c4c57a650c603444b03cf5b49d155ad, type: 2}
+  - {fileID: 11400000, guid: dfec4648d52ffbc439092b6a244971b4, type: 2}
+  - {fileID: 11400000, guid: 43b542acd822a9c4db0119968f6649a7, type: 2}
+  _initialActiveCells:
+  - {x: -1, y: -1}
+  - {x: 0, y: -1}
+  - {x: 1, y: -1}
+  - {x: -1, y: 0}
+  - {x: 0, y: 0}
+  - {x: 1, y: 0}
+  - {x: -1, y: 1}
+  - {x: 0, y: 1}
+  - {x: 1, y: 1}
+  _initialTimeOfDay: 12

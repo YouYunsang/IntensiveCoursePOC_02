@@ -74,7 +74,7 @@ namespace MapReconstruction.Poc
         /// </summary>
         private void HandleOrbitInput()
         {
-            if (!MapInputUtility.IsRightHeld())
+            if (!MapInputUtility.IsRightHeld() || MapInputUtility.IsLeftHeld())
                 return;
 
             Vector2 delta = MapInputUtility.GetPointerDelta();

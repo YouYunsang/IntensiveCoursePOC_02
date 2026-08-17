@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4fa10427598f0384e9073a230e176d17, type: 3}
+  m_Name: Clue01
+  m_EditorClassIdentifier: Assembly-CSharp::MapReconstruction.Poc.ClueDefinitionSO
+  _id: s4_c1
+  _displayText: "\uD68C\uAD00\uC758 \uAE30\uC900\uC810\uC740 \uC911\uC559\uC774\uB2E4.
+    \uC6D0\uB798 L\uC790 \uB3C4\uBA74\uC744 \uC2DC\uACC4 \uBC29\uD5A5\uC73C\uB85C
+    90\uB3C4 \uB3CC\uB9B0 \uBAA8\uC591\uC774\uB77C \uC911\uC559\xB7\uB3D9\uCABD\xB7\uB0A8\uCABD
+    \uC138 \uCE78\uC744 \uCC28\uC9C0\uD55C\uB2E4."
+  _speaker: "\uAC74\uCD95 \uB3C4\uBA74"
+  _source: "\uBB38\uC11C"
+  _relatedSolutionIds:
+  - s4_hall

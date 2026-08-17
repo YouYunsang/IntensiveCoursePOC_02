@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4fa10427598f0384e9073a230e176d17, type: 3}
+  m_Name: Clue04
+  m_EditorClassIdentifier: Assembly-CSharp::MapReconstruction.Poc.ClueDefinitionSO
+  _id: s4_c4
+  _displayText: "\uB0A8\uC11C \uBAA8\uC11C\uB9AC\uC5D0\uB294 \uB3D9\uC11C \uBC29\uD5A5\uC758
+    \uC9E7\uC740 \uB3C4\uB85C \uD558\uB098\uAC00 \uC788\uC5C8\uB2E4."
+  _speaker: "\uB3C4\uB85C \uD45C\uC2DD"
+  _source: "\uD604\uC7A5 \uAE30\uB85D"
+  _relatedSolutionIds:
+  - s4_road

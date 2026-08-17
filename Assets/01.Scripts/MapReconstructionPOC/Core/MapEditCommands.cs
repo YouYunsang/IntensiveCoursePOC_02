@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace MapReconstruction.Poc
@@ -246,6 +247,113 @@ namespace MapReconstruction.Poc
         public void Undo()
         {
             _gridModel.TryRemoveCell(_targetCoordinate);
+        }
+    }
+
+
+    /// <summary>
+    /// 이동 대상과 하나 이상의 충돌 배치물을 함께 이동시키는 원자적 Undo/Redo 명령입니다.
+    /// </summary>
+    public sealed class MoveWithDisplacementsMapCommand : IMapEditCommand
+    {
+        private readonly MapPlacementRepository _repository;
+        private readonly MapPlacementRecord _movingBefore;
+        private readonly MapPlacementRecord _movingAfter;
+        private readonly List<MapPlacementRecord> _displacedBefore = new List<MapPlacementRecord>();
+        private readonly List<MapPlacementRecord> _displacedAfter = new List<MapPlacementRecord>();
+
+        public string Description => "밀어내기 이동";
+        public MapEditChangeKind ChangeKind => MapEditChangeKind.Placements;
+
+        /// <summary>
+        /// 이동 대상과 모든 충돌 배치물의 변경 전후 상태를 깊은 복사해 한 번의 History 항목으로 보관합니다.
+        /// </summary>
+        public MoveWithDisplacementsMapCommand(
+            MapPlacementRepository repository,
+            MapPlacementRecord movingPlacement,
+            Vector2Int movingAfterAnchor,
+            int movingAfterRotation,
+            IReadOnlyList<MapPlacementRecord> displacedPlacements,
+            IReadOnlyList<Vector2Int> displacedAfterAnchors)
+        {
+            _repository = repository;
+            _movingBefore = movingPlacement.CreateCopy();
+            _movingAfter = movingPlacement.CreateCopy();
+            _movingAfter.SetPose(movingAfterAnchor, movingAfterRotation);
+
+            int displacementCount = displacedPlacements != null && displacedAfterAnchors != null
+                ? Mathf.Min(displacedPlacements.Count, displacedAfterAnchors.Count)
+                : 0;
+
+            for (int i = 0; i < displacementCount; i++)
+            {
+                MapPlacementRecord before = displacedPlacements[i]?.CreateCopy();
+
+                if (before == null)
+                    continue;
+
+                MapPlacementRecord after = before.CreateCopy();
+                after.SetPose(displacedAfterAnchors[i], before.RotationQuarterTurns);
+                _displacedBefore.Add(before);
+                _displacedAfter.Add(after);
+            }
+        }
+
+        /// <summary>
+        /// 이동 대상과 모든 충돌 배치를 먼저 제거한 뒤 계획된 위치에 다시 추가하며, 중간 실패 시 전체를 원상 복구합니다.
+        /// </summary>
+        public bool Execute()
+        {
+            if (!_repository.TryRemove(_movingBefore.InstanceId, out _))
+                return false;
+
+            for (int i = 0; i < _displacedBefore.Count; i++)
+            {
+                if (_repository.TryRemove(_displacedBefore[i].InstanceId, out _))
+                    continue;
+
+                RestoreBeforeState();
+                return false;
+            }
+
+            for (int i = 0; i < _displacedAfter.Count; i++)
+            {
+                if (_repository.TryAdd(_displacedAfter[i].CreateCopy()))
+                    continue;
+
+                RestoreBeforeState();
+                return false;
+            }
+
+            if (_repository.TryAdd(_movingAfter.CreateCopy()))
+                return true;
+
+            RestoreBeforeState();
+            return false;
+        }
+
+        /// <summary>
+        /// 밀어내기 이동 결과를 모두 제거하고 이동 대상과 충돌 배치물을 명령 전 상태로 복원합니다.
+        /// </summary>
+        public void Undo()
+        {
+            RestoreBeforeState();
+        }
+
+        /// <summary>
+        /// 현재 명령과 관련된 전후 Instance를 제거한 뒤 명령 전 Snapshot을 다시 추가해 원자적으로 복구합니다.
+        /// </summary>
+        private void RestoreBeforeState()
+        {
+            _repository.TryRemove(_movingAfter.InstanceId, out _);
+
+            for (int i = 0; i < _displacedAfter.Count; i++)
+                _repository.TryRemove(_displacedAfter[i].InstanceId, out _);
+
+            for (int i = 0; i < _displacedBefore.Count; i++)
+                _repository.TryAdd(_displacedBefore[i].CreateCopy());
+
+            _repository.TryAdd(_movingBefore.CreateCopy());
         }
     }
 

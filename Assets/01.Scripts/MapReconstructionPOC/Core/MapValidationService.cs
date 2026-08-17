@@ -30,7 +30,7 @@ namespace MapReconstruction.Poc
     public sealed class MapValidationService
     {
         private readonly MapPlacementRepository _repository;
-        private readonly MapSolutionSO _solution;
+        private MapSolutionSO _solution;
 
         /// <summary>
         /// 현재 플레이어 지도와 절대 정답 데이터를 주입받습니다.
@@ -42,10 +42,21 @@ namespace MapReconstruction.Poc
         }
 
         /// <summary>
+        /// 스테이지 전환 시 검증 대상 정답 지도를 교체합니다.
+        /// </summary>
+        public void SetSolution(MapSolutionSO solution)
+        {
+            _solution = solution;
+        }
+
+        /// <summary>
         /// 플레이어 배치와 정답 항목을 일대일로 매칭하여 오류를 계산합니다.
         /// </summary>
         public MapValidationResult Validate()
         {
+            if (_solution == null)
+                return new MapValidationResult(new List<string>(), new List<string>());
+
             IReadOnlyList<MapSolutionSO.Entry> solutionEntries = _solution.Entries;
             IReadOnlyList<MapPlacementRecord> playerPlacements = _repository.Placements;
             bool[] matchedSolutions = new bool[solutionEntries.Count];

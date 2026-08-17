@@ -37,6 +37,54 @@ namespace MapReconstruction.Poc
         }
 
         /// <summary>
+        /// 이번 Frame에 마우스 왼쪽 버튼을 놓았는지 반환합니다.
+        /// </summary>
+        public static bool WasLeftReleasedThisFrame()
+        {
+#if ENABLE_INPUT_SYSTEM
+            return Mouse.current != null && Mouse.current.leftButton.wasReleasedThisFrame;
+#else
+            return Input.GetMouseButtonUp(0);
+#endif
+        }
+
+        /// <summary>
+        /// 마우스 왼쪽 버튼이 현재 눌려 있는지 반환합니다.
+        /// </summary>
+        public static bool IsLeftHeld()
+        {
+#if ENABLE_INPUT_SYSTEM
+            return Mouse.current != null && Mouse.current.leftButton.isPressed;
+#else
+            return Input.GetMouseButton(0);
+#endif
+        }
+
+        /// <summary>
+        /// 이번 Frame에 마우스 오른쪽 버튼을 눌렀는지 반환합니다.
+        /// </summary>
+        public static bool WasRightPressedThisFrame()
+        {
+#if ENABLE_INPUT_SYSTEM
+            return Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame;
+#else
+            return Input.GetMouseButtonDown(1);
+#endif
+        }
+
+        /// <summary>
+        /// 이번 Frame에 마우스 오른쪽 버튼을 놓았는지 반환합니다.
+        /// </summary>
+        public static bool WasRightReleasedThisFrame()
+        {
+#if ENABLE_INPUT_SYSTEM
+            return Mouse.current != null && Mouse.current.rightButton.wasReleasedThisFrame;
+#else
+            return Input.GetMouseButtonUp(1);
+#endif
+        }
+
+        /// <summary>
         /// 마우스 오른쪽 버튼이 현재 눌려 있는지 반환합니다.
         /// </summary>
         public static bool IsRightHeld()
@@ -93,18 +141,6 @@ namespace MapReconstruction.Poc
             return Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame;
 #else
             return Input.GetKeyDown(KeyCode.R);
-#endif
-        }
-
-        /// <summary>
-        /// Move 단축키 M을 이번 Frame에 눌렀는지 반환합니다.
-        /// </summary>
-        public static bool WasMovePressedThisFrame()
-        {
-#if ENABLE_INPUT_SYSTEM
-            return Keyboard.current != null && Keyboard.current.mKey.wasPressedThisFrame;
-#else
-            return Input.GetKeyDown(KeyCode.M);
 #endif
         }
 

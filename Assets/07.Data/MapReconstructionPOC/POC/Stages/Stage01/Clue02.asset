@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4fa10427598f0384e9073a230e176d17, type: 3}
+  m_Name: Clue02
+  m_EditorClassIdentifier: Assembly-CSharp::MapReconstruction.Poc.ClueDefinitionSO
+  _id: s1_c2
+  _displayText: "\uC6B0\uB9AC \uC9D1\uC740 \uADF8 \uB3C4\uB85C \uBC14\uB85C \uC11C\uCABD\uC5D0
+    \uBD99\uC5B4 \uC788\uC5C8\uC5B4\uC694."
+  _speaker: "\uC8FC\uBBFC \uD55C\uB098"
+  _source: "\uC99D\uC5B8"
+  _relatedSolutionIds:
+  - s1_house
+  - s1_road

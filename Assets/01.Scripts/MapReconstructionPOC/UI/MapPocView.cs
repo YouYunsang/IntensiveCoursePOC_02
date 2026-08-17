@@ -38,9 +38,11 @@ namespace MapReconstruction.Poc
         private Slider _timeSlider;
         private Button _undoButton;
         private Button _redoButton;
-        private Button _moveButton;
-        private Button _deleteButton;
         private Button _saveSnapshotButton;
+        private Button _previousStageButton;
+        private Button _nextStageButton;
+        private Text _stageText;
+        private Text _stageObjectiveText;
         private readonly StringBuilder _clueBuilder = new StringBuilder(2048);
 
         /// <summary>
@@ -127,24 +129,37 @@ namespace MapReconstruction.Poc
             _gridSizeText = CreateLabel("Grid Size", panel.transform, string.Empty, SMALL_FONT_SIZE, TextAnchor.MiddleLeft, MutedTextColor, 24f);
 
             CreateSectionLabel(panel.transform, "배치 종류");
+            CreateLabel(
+                "Placement Drag Help",
+                panel.transform,
+                "팔레트 항목을 좌클릭한 채 Grid로 드래그하고 원하는 셀에서 놓으세요.",
+                SMALL_FONT_SIZE,
+                TextAnchor.UpperLeft,
+                MutedTextColor,
+                42f);
             BuildPlaceableButtons(panel.transform);
 
             CreateSectionLabel(panel.transform, "편집");
             CreateHorizontalButtonRow(panel.transform, out _undoButton, "Undo", _viewModel.Undo, out _redoButton, "Redo", _viewModel.Redo);
-            CreateHorizontalButtonRow(panel.transform, out _moveButton, "Move (M)", _viewModel.BeginMove, out _, "Rotate (R)", _viewModel.Rotate);
-            CreateHorizontalButtonRow(panel.transform, out _deleteButton, "Delete", _viewModel.DeleteSelected, out _, "Cancel (Esc)", _viewModel.CancelInteraction);
             CreateButton("Camera Reset", panel.transform, "Camera Reset", _viewModel.ResetCamera, ELEMENT_HEIGHT);
+            CreateLabel(
+                "Edit Help",
+                panel.transform,
+                "이동: 배치물을 좌클릭 드래그\n회전: 들고 있을 때 우클릭 또는 R\n삭제: 배치물을 짧게 우클릭\n취소: Esc",
+                SMALL_FONT_SIZE,
+                TextAnchor.UpperLeft,
+                MutedTextColor,
+                76f);
 
             CreateSectionLabel(panel.transform, "Grid 확장");
             CreateLabel(
                 "Grid Expansion Help",
                 panel.transform,
-                "활성 셀을 먼저 클릭한 뒤 방향 버튼을 누르면 그 방향의 인접 셀 1개만 추가됩니다.",
+                "활성 Grid 외곽의 + 위치를 좌클릭하면 해당 셀 하나가 즉시 확장됩니다.",
                 SMALL_FONT_SIZE,
                 TextAnchor.UpperLeft,
                 MutedTextColor,
-                52f);
-            BuildExpansionButtons(panel.transform);
+                48f);
 
             CreateSectionLabel(panel.transform, "지도 Snapshot (최대 10)");
             _snapshotText = CreateLabel("Snapshot Label", panel.transform, string.Empty, SMALL_FONT_SIZE, TextAnchor.MiddleLeft, MutedTextColor, 42f);
@@ -174,17 +189,22 @@ namespace MapReconstruction.Poc
             layout.childForceExpandHeight = false;
             layout.childForceExpandWidth = true;
 
+            _stageText = CreateLabel("Stage Title", panel.transform, string.Empty, TITLE_FONT_SIZE, TextAnchor.MiddleLeft, PrimaryTextColor, 34f);
+            _stageObjectiveText = CreateLabel("Stage Objective", panel.transform, string.Empty, SMALL_FONT_SIZE, TextAnchor.UpperLeft, MutedTextColor, 62f);
+            CreateHorizontalButtonRow(panel.transform, out _previousStageButton, "◀ 이전 Stage", _viewModel.SelectPreviousStage, out _nextStageButton, "다음 Stage ▶", _viewModel.SelectNextStage);
+            CreateButton("Reset Stage", panel.transform, "현재 Stage 초기화", _viewModel.ResetStage, ELEMENT_HEIGHT);
+
             CreateLabel("Clue Title", panel.transform, "획득한 단서", TITLE_FONT_SIZE, TextAnchor.MiddleLeft, PrimaryTextColor, 34f);
             CreateLabel(
                 "Clue Help",
                 panel.transform,
-                "누락된 정답이 있으면 관련 단서가 붉게 강조됩니다.\n증언의 진위 자체는 플레이어가 판단합니다.",
+                "아래 자연어 단서를 직접 해석해 정답을 추론하세요. 검증 시 누락된 정답과 관련된 단서가 붉게 강조됩니다.",
                 SMALL_FONT_SIZE,
                 TextAnchor.UpperLeft,
                 MutedTextColor,
-                46f);
+                52f);
 
-            _clueText = CreateLabel("Clues", panel.transform, string.Empty, SMALL_FONT_SIZE, TextAnchor.UpperLeft, PrimaryTextColor, 720f);
+            _clueText = CreateLabel("Clues", panel.transform, string.Empty, SMALL_FONT_SIZE, TextAnchor.UpperLeft, PrimaryTextColor, 610f);
             _clueText.supportRichText = true;
             _clueText.horizontalOverflow = HorizontalWrapMode.Wrap;
             _clueText.verticalOverflow = VerticalWrapMode.Truncate;
@@ -256,30 +276,15 @@ namespace MapReconstruction.Poc
             {
                 MapPlaceableOptionViewData option = _viewModel.PlaceableOptions[i];
                 string capturedId = option.Id;
-                CreateButton(
+                Button button = CreateButton(
                     $"Placeable_{option.Id}",
                     parent,
                     $"{option.DisplayName}  [{option.CategoryName}]",
-                    () => _viewModel.SelectPlaceable(capturedId),
+                    null,
                     ELEMENT_HEIGHT);
+                MapPlaceableDragSource dragSource = button.gameObject.AddComponent<MapPlaceableDragSource>();
+                dragSource.Initialize(_viewModel, capturedId);
             }
-        }
-
-        /// <summary>
-        /// 선택한 활성 Cell을 기준으로 N/E/S/W 인접 Cell 하나씩 확장하는 버튼을 구성합니다.
-        /// </summary>
-        private void BuildExpansionButtons(Transform parent)
-        {
-            CreateButton("Expand North", parent, "▲ North +1", () => _viewModel.ExpandGrid(GridDirection.North), ELEMENT_HEIGHT);
-            CreateHorizontalButtonRow(
-                parent,
-                out _,
-                "◀ West +1",
-                () => _viewModel.ExpandGrid(GridDirection.West),
-                out _,
-                "East +1 ▶",
-                () => _viewModel.ExpandGrid(GridDirection.East));
-            CreateButton("Expand South", parent, "▼ South +1", () => _viewModel.ExpandGrid(GridDirection.South), ELEMENT_HEIGHT);
         }
 
         /// <summary>
@@ -301,9 +306,11 @@ namespace MapReconstruction.Poc
             _timeSlider.SetValueWithoutNotify(_viewModel.TimeOfDay);
             _undoButton.interactable = _viewModel.CanUndo;
             _redoButton.interactable = _viewModel.CanRedo;
-            _moveButton.interactable = _viewModel.HasSelectedPlacement;
-            _deleteButton.interactable = _viewModel.HasSelectedPlacement;
             _saveSnapshotButton.interactable = _viewModel.CanSaveSnapshot;
+            _previousStageButton.interactable = _viewModel.CanSelectPreviousStage;
+            _nextStageButton.interactable = _viewModel.CanSelectNextStage;
+            _stageText.text = _viewModel.StageLabel;
+            _stageObjectiveText.text = _viewModel.StageObjective;
             RefreshClueText();
         }
 
@@ -428,7 +435,9 @@ namespace MapReconstruction.Poc
             image.color = ButtonColor;
             Button button = buttonObject.GetComponent<Button>();
             button.targetGraphic = image;
-            button.onClick.AddListener(action);
+
+            if (action != null)
+                button.onClick.AddListener(action);
             LayoutElement layout = buttonObject.AddComponent<LayoutElement>();
             layout.preferredHeight = preferredHeight;
 

@@ -5,7 +5,7 @@ using UnityEngine;
 namespace MapReconstruction.Poc
 {
     /// <summary>
-    /// UI가 ScriptableObject나 Repository를 직접 해석하지 않도록 필요한 배치 선택 정보만 노출합니다.
+    /// UI가 ScriptableObject를 직접 해석하지 않도록 배치 선택 정보만 노출합니다.
     /// </summary>
     public sealed class MapPlaceableOptionViewData
     {
@@ -56,87 +56,89 @@ namespace MapReconstruction.Poc
     }
 
     /// <summary>
-    /// 지도 제작 Domain과 Runtime UI 사이를 중재하는 MV 구조의 ViewModel입니다.
+    /// 지도 Domain과 Runtime UI/마우스 상호작용 사이를 중재하는 MV ViewModel입니다.
     /// </summary>
     public sealed class MapPocViewModel : IDisposable
     {
         private readonly MapGridModel _gridModel;
         private readonly MapPlacementRepository _repository;
         private readonly MapPlaceableCatalogSO _catalog;
-        private readonly List<ClueDefinitionSO> _clueDefinitions = new List<ClueDefinitionSO>();
         private readonly MapEditService _editService;
         private readonly MapValidationService _validationService;
         private readonly MapSnapshotService _snapshotService;
         private readonly MapTimeService _timeService;
+        private readonly MapStageService _stageService;
         private readonly MapEventHub _eventHub;
         private readonly List<MapPlaceableOptionViewData> _placeableOptions = new List<MapPlaceableOptionViewData>();
+        private readonly List<ClueDefinitionSO> _clueDefinitions = new List<ClueDefinitionSO>();
         private readonly List<MapClueViewData> _clueViews = new List<MapClueViewData>();
         private readonly HashSet<string> _missingSolutionIdSet = new HashSet<string>();
+        private readonly List<string> _blockingIds = new List<string>(4);
+        private readonly List<Vector2Int> _previewCells = new List<Vector2Int>(16);
+        private readonly List<Vector2Int> _blockedCells = new List<Vector2Int>(16);
 
-        private MapInteractionMode _interactionMode = MapInteractionMode.Inspect;
-        private string _selectedDefinitionId;
+        private string _heldDefinitionId;
+        private string _heldSourceInstanceId;
+        private int _heldRotation;
+        private Vector2Int? _heldTargetAnchor;
         private string _selectedPlacementId;
-        private Vector2Int? _selectedGridCoordinate;
-        private int _placementRotation;
         private int _selectedSnapshotIndex = -1;
-        private string _statusMessage = "배치물을 선택하거나 단서를 검토하세요.";
+        private string _statusMessage = "배치물을 좌클릭으로 잡아 Grid까지 드래그하세요.";
 
         public event Action StateChanged;
 
         public IReadOnlyList<MapPlaceableOptionViewData> PlaceableOptions => _placeableOptions;
         public IReadOnlyList<MapClueViewData> Clues => _clueViews;
-        public MapInteractionMode InteractionMode => _interactionMode;
         public float TimeOfDay => _timeService.TimeOfDay;
         public string StatusMessage => _statusMessage;
         public bool CanUndo => _editService.CanUndo;
         public bool CanRedo => _editService.CanRedo;
+        public bool IsHoldingObject => !string.IsNullOrWhiteSpace(_heldDefinitionId);
         public bool HasSelectedPlacement => !string.IsNullOrWhiteSpace(_selectedPlacementId);
         public int SnapshotCount => _snapshotService.Snapshots.Count;
         public bool CanSaveSnapshot => _snapshotService.HasCapacity;
         public MapGridBounds GridBounds => _gridModel.Bounds;
         public int ActiveGridCellCount => _gridModel.ActiveCellCount;
-
+        public int CurrentStageNumber => _stageService.CurrentStageIndex + 1;
+        public int StageCount => _stageService.StageCount;
+        public bool CanSelectPreviousStage => _stageService.CurrentStageIndex > 0;
+        public bool CanSelectNextStage => _stageService.CurrentStageIndex < _stageService.StageCount - 1;
+        public string StageLabel => _stageService.CurrentStage != null
+            ? $"STAGE {CurrentStageNumber}/{StageCount}  {_stageService.CurrentStage.DisplayName}"
+            : "STAGE";
+        public string StageObjective => _stageService.CurrentStage?.ObjectiveText ?? string.Empty;
         public string ModeLabel => BuildModeLabel();
-        public string RotationLabel => $"배치 회전: {MapFootprintUtility.NormalizeRotation(_placementRotation) * 90}°";
+        public string RotationLabel => IsHoldingObject ? $"들고 있는 오브젝트 회전: {_heldRotation * 90}°" : "회전: 오브젝트를 든 상태에서 우클릭 또는 R";
         public string SelectedPlacementLabel => BuildSelectedPlacementLabel();
         public string SnapshotLabel => BuildSnapshotLabel();
         public string TimeLabel => BuildTimeLabel();
 
         /// <summary>
-        /// Domain/Application Service를 주입하고 UI 표시 데이터를 한 번 구성합니다.
+        /// Domain/Application Service를 주입하고 현재 Stage의 UI 표시 데이터를 구성합니다.
         /// </summary>
         public MapPocViewModel(
             MapGridModel gridModel,
             MapPlacementRepository repository,
             MapPlaceableCatalogSO catalog,
-            IReadOnlyList<ClueDefinitionSO> clueDefinitions,
             MapEditService editService,
             MapValidationService validationService,
             MapSnapshotService snapshotService,
             MapTimeService timeService,
+            MapStageService stageService,
             MapEventHub eventHub)
         {
             _gridModel = gridModel;
             _repository = repository;
             _catalog = catalog;
-
-            if (clueDefinitions != null)
-            {
-                for (int i = 0; i < clueDefinitions.Count; i++)
-                {
-                    if (clueDefinitions[i] != null)
-                        _clueDefinitions.Add(clueDefinitions[i]);
-                }
-            }
-
             _editService = editService;
             _validationService = validationService;
             _snapshotService = snapshotService;
             _timeService = timeService;
+            _stageService = stageService;
             _eventHub = eventHub;
 
             BuildPlaceableOptions();
-            BuildClueViews();
+            RebuildCluesForCurrentStage();
 
             if (_snapshotService.Snapshots.Count > 0)
                 _selectedSnapshotIndex = 0;
@@ -145,6 +147,7 @@ namespace MapReconstruction.Poc
             _eventHub.PlacementsChanged += HandlePlacementsChanged;
             _eventHub.TimeChanged += HandleTimeChanged;
             _eventHub.ValidationCompleted += HandleValidationCompleted;
+            _eventHub.StageChanged += HandleStageChanged;
         }
 
         /// <summary>
@@ -156,198 +159,261 @@ namespace MapReconstruction.Poc
             _eventHub.PlacementsChanged -= HandlePlacementsChanged;
             _eventHub.TimeChanged -= HandleTimeChanged;
             _eventHub.ValidationCompleted -= HandleValidationCompleted;
+            _eventHub.StageChanged -= HandleStageChanged;
         }
 
         /// <summary>
-        /// UI의 배치물 버튼을 눌렀을 때 반복 배치 가능한 Place 상태로 전환합니다.
+        /// UI 팔레트에서 좌클릭을 누른 순간 새 배치물을 마우스로 든 상태로 전환합니다.
         /// </summary>
-        public void SelectPlaceable(string definitionId)
+        public void BeginNewPlacementDrag(string definitionId)
         {
             if (!_catalog.TryGetDefinition(definitionId, out _))
                 return;
 
-            _selectedDefinitionId = definitionId;
-            _placementRotation = 0;
-            _interactionMode = MapInteractionMode.Place;
-            _statusMessage = "빈 Grid 셀을 클릭해 배치하세요. R 또는 회전 버튼으로 90° 회전할 수 있습니다.";
+            EndHeldDragVisual();
+            _heldDefinitionId = definitionId;
+            _heldSourceInstanceId = null;
+            _heldRotation = 0;
+            _heldTargetAnchor = null;
+            SetSelectedPlacement(null);
+            _statusMessage = $"{GetDefinitionDisplayName(definitionId)}을 들었습니다. 좌클릭을 유지한 채 Grid 셀 위에서 놓으세요.";
+            PublishHeldPreview(false, Vector2Int.zero);
             NotifyStateChanged();
         }
 
         /// <summary>
-        /// 3D Grid 클릭을 현재 상호작용 상태에 따라 선택, 배치, 이동으로 해석합니다.
+        /// 배치된 오브젝트가 있는 셀을 좌클릭하면 해당 Instance를 그대로 들어 이동 드래그를 시작합니다.
         /// </summary>
-        public void HandleGridClick(Vector2Int coordinate)
+        public bool TryBeginExistingPlacementDrag(Vector2Int coordinate)
         {
-            switch (_interactionMode)
-            {
-                case MapInteractionMode.Place:
-                    HandlePlaceClick(coordinate);
-                    break;
-                case MapInteractionMode.Move:
-                    HandleMoveClick(coordinate);
-                    break;
-                default:
-                    HandleInspectClick(coordinate);
-                    break;
-            }
+            if (!_repository.TryGetAt(coordinate, out MapPlacementRecord placement))
+                return false;
+
+            EndHeldDragVisual();
+            _heldDefinitionId = placement.DefinitionId;
+            _heldSourceInstanceId = placement.InstanceId;
+            _heldRotation = placement.RotationQuarterTurns;
+            _heldTargetAnchor = placement.AnchorCoordinate;
+            SetSelectedPlacement(placement.InstanceId);
+            _statusMessage = $"{GetDefinitionDisplayName(placement.DefinitionId)}을 들었습니다. 목적 셀까지 드래그한 뒤 놓으세요.";
+            PublishHeldPreview(true, placement.AnchorCoordinate);
+            NotifyStateChanged();
+            return true;
         }
 
         /// <summary>
-        /// Place 상태에서는 배치 방향을, Inspect 상태에서는 선택된 오브젝트 자체를 90° 회전합니다.
+        /// 드래그 중 현재 포인터 아래 Anchor를 갱신하고 예상 Footprint/충돌 하이라이트를 계산합니다.
         /// </summary>
-        public void Rotate()
+        public void UpdateHeldTarget(Vector2Int coordinate, bool hasTarget)
         {
-            if (_interactionMode == MapInteractionMode.Place)
+            if (!IsHoldingObject)
+                return;
+
+            if (!hasTarget)
             {
-                if (!_catalog.TryGetDefinition(_selectedDefinitionId, out MapPlaceableDefinitionSO placeDefinition) || !placeDefinition.CanRotate)
+                if (_heldTargetAnchor.HasValue)
                 {
-                    _statusMessage = "현재 배치물은 회전이 필요하지 않은 타입입니다.";
-                    NotifyStateChanged();
-                    return;
+                    _heldTargetAnchor = null;
+                    PublishHeldPreview(false, Vector2Int.zero);
                 }
 
-                _placementRotation = MapFootprintUtility.NormalizeRotation(_placementRotation + 1);
-                _statusMessage = $"새 배치 방향을 {_placementRotation * 90}°로 변경했습니다.";
-                NotifyStateChanged();
                 return;
             }
 
-            if (!HasSelectedPlacement)
-            {
-                _statusMessage = "먼저 회전할 배치물을 선택하세요.";
-                NotifyStateChanged();
+            if (_heldTargetAnchor.HasValue && _heldTargetAnchor.Value == coordinate)
                 return;
-            }
 
-            if (!_repository.TryGetById(_selectedPlacementId, out MapPlacementRecord selectedPlacement)
-                || !_catalog.TryGetDefinition(selectedPlacement.DefinitionId, out MapPlaceableDefinitionSO selectedDefinition)
-                || !selectedDefinition.CanRotate)
-            {
-                _statusMessage = "현재 선택한 배치물은 회전이 필요하지 않은 타입입니다.";
-                NotifyStateChanged();
-                return;
-            }
-
-            bool succeeded = _editService.TryRotateClockwise(_selectedPlacementId);
-            _statusMessage = succeeded ? "선택한 배치물을 90° 회전했습니다." : "회전하면 다른 셀과 겹치거나 Grid 밖으로 나갑니다.";
-            NotifyStateChanged();
+            _heldTargetAnchor = coordinate;
+            PublishHeldPreview(true, coordinate);
         }
 
         /// <summary>
-        /// 선택한 배치물의 다음 Grid 클릭을 이동 목적지로 해석하도록 Move 상태에 진입합니다.
+        /// 현재 들고 있는 새/기존 오브젝트를 포인터 아래 셀에 Drop하고 성공 여부를 반환합니다.
         /// </summary>
-        public void BeginMove()
+        public bool DropHeldObject(Vector2Int coordinate)
         {
-            if (!HasSelectedPlacement)
+            if (!IsHoldingObject)
+                return false;
+
+            _heldTargetAnchor = coordinate;
+            bool succeeded;
+            string selectedAfterDrop = _heldSourceInstanceId;
+
+            if (string.IsNullOrWhiteSpace(_heldSourceInstanceId))
             {
-                _statusMessage = "먼저 이동할 배치물을 선택하세요.";
-                NotifyStateChanged();
-                return;
+                succeeded = _editService.TryPlace(_heldDefinitionId, coordinate, _heldRotation, out selectedAfterDrop);
             }
-
-            _interactionMode = MapInteractionMode.Move;
-            _statusMessage = "이동할 새 Anchor 셀을 클릭하세요. Esc로 취소할 수 있습니다.";
-            NotifyStateChanged();
-        }
-
-        /// <summary>
-        /// 현재 선택된 배치물을 삭제하고 선택 상태를 해제합니다.
-        /// </summary>
-        public void DeleteSelected()
-        {
-            if (!HasSelectedPlacement)
+            else if (_repository.TryGetById(_heldSourceInstanceId, out MapPlacementRecord source)
+                && source.AnchorCoordinate == coordinate
+                && source.RotationQuarterTurns == _heldRotation)
             {
-                _statusMessage = "삭제할 배치물을 먼저 선택하세요.";
-                NotifyStateChanged();
-                return;
-            }
-
-            bool succeeded = _editService.TryRemove(_selectedPlacementId);
-
-            if (succeeded)
-            {
-                SetSelectedPlacement(null);
-                _interactionMode = MapInteractionMode.Inspect;
-                _statusMessage = "배치물을 삭제했습니다.";
+                succeeded = true;
             }
             else
             {
-                _statusMessage = "배치물을 삭제하지 못했습니다.";
+                succeeded = _editService.TryMoveWithDisplacement(_heldSourceInstanceId, coordinate, _heldRotation);
+            }
+
+            string displayName = GetDefinitionDisplayName(_heldDefinitionId);
+            EndHeldDragVisual();
+
+            if (succeeded)
+            {
+                SetSelectedPlacement(selectedAfterDrop);
+                _statusMessage = $"{displayName} 배치를 완료했습니다.";
+            }
+            else
+            {
+                _statusMessage = string.IsNullOrWhiteSpace(_heldSourceInstanceId)
+                    ? $"{displayName}을 놓을 수 없습니다. 붉은 예상 셀을 확인하세요."
+                    : $"{displayName} 이동에 실패했습니다. 충돌 오브젝트들을 옮길 수 있는 빈 공간이 부족합니다.";
+            }
+
+            ClearHeldState();
+            NotifyStateChanged();
+            return succeeded;
+        }
+
+        /// <summary>
+        /// 오브젝트를 들고 있을 때 우클릭 또는 R 입력으로 프리뷰 회전을 90도 증가시킵니다.
+        /// </summary>
+        public void RotateHeldObject()
+        {
+            if (!IsHoldingObject)
+                return;
+
+            if (!_catalog.TryGetDefinition(_heldDefinitionId, out MapPlaceableDefinitionSO definition) || !definition.CanRotate)
+            {
+                _statusMessage = "이 배치물은 회전하지 않습니다.";
+                NotifyStateChanged();
+                return;
+            }
+
+            _heldRotation = MapFootprintUtility.NormalizeRotation(_heldRotation + 1);
+
+            if (_heldTargetAnchor.HasValue)
+                PublishHeldPreview(true, _heldTargetAnchor.Value);
+
+            _statusMessage = $"들고 있는 {definition.DisplayName}을 {_heldRotation * 90}°로 회전했습니다.";
+            NotifyStateChanged();
+        }
+
+        /// <summary>
+        /// 드래그를 취소하고 기존 오브젝트는 원래 위치의 Presentation을 다시 표시합니다.
+        /// </summary>
+        public void CancelHeldObject()
+        {
+            if (!IsHoldingObject)
+                return;
+
+            EndHeldDragVisual();
+            ClearHeldState();
+            _statusMessage = "드래그를 취소했습니다.";
+            NotifyStateChanged();
+        }
+
+        /// <summary>
+        /// 우클릭한 Grid 셀의 기존 배치물을 즉시 삭제합니다.
+        /// </summary>
+        public bool DeletePlacementAt(Vector2Int coordinate)
+        {
+            if (IsHoldingObject || !_repository.TryGetAt(coordinate, out MapPlacementRecord placement))
+                return false;
+
+            bool succeeded = _editService.TryRemove(placement.InstanceId);
+
+            if (succeeded)
+            {
+                if (_selectedPlacementId == placement.InstanceId)
+                    SetSelectedPlacement(null);
+
+                _statusMessage = $"{GetDefinitionDisplayName(placement.DefinitionId)}을 삭제했습니다.";
+                NotifyStateChanged();
+            }
+
+            return succeeded;
+        }
+
+        /// <summary>
+        /// + 마커가 있는 비활성 셀을 클릭하면 해당 좌표 하나만 Grid에 확장합니다.
+        /// </summary>
+        public bool TryExpandGridAt(Vector2Int coordinate)
+        {
+            if (!_gridModel.CanAddAdjacentCell(coordinate))
+                return false;
+
+            bool succeeded = _editService.TryExpandGrid(coordinate);
+
+            if (succeeded)
+            {
+                _statusMessage = $"{coordinate} 셀을 확장했습니다.";
+                NotifyStateChanged();
+            }
+
+            return succeeded;
+        }
+
+        /// <summary>
+        /// 빈 활성 Cell 클릭을 선택/정보 표시 용도로 처리합니다.
+        /// </summary>
+        public void InspectGridAt(Vector2Int coordinate)
+        {
+            if (!_gridModel.Contains(coordinate))
+                return;
+
+            if (_repository.TryGetAt(coordinate, out MapPlacementRecord placement))
+            {
+                SetSelectedPlacement(placement.InstanceId);
+                _statusMessage = $"{GetDefinitionDisplayName(placement.DefinitionId)}: 좌클릭 드래그로 이동, 우클릭으로 삭제합니다.";
+            }
+            else
+            {
+                SetSelectedPlacement(null);
+                _statusMessage = $"빈 셀 {coordinate}. 외곽의 + 표시를 클릭하면 Grid가 확장됩니다.";
             }
 
             NotifyStateChanged();
         }
 
         /// <summary>
-        /// 현재 Place/Move 상태를 취소하고 Inspect 상태로 돌아갑니다.
-        /// </summary>
-        public void CancelInteraction()
-        {
-            _interactionMode = MapInteractionMode.Inspect;
-            _selectedDefinitionId = null;
-            _placementRotation = 0;
-            _statusMessage = "편집 도구를 취소했습니다.";
-            NotifyStateChanged();
-        }
-
-        /// <summary>
-        /// 가장 최근 배치 편집을 Undo합니다.
+        /// 가장 최근 지도 편집을 Undo합니다.
         /// </summary>
         public void Undo()
         {
+            CancelHeldObjectWithoutMessage();
             bool succeeded = _editService.TryUndo();
             _statusMessage = succeeded ? "이전 편집 상태로 되돌렸습니다." : "Undo할 편집이 없습니다.";
             NotifyStateChanged();
         }
 
         /// <summary>
-        /// 가장 최근에 Undo한 배치 편집을 Redo합니다.
+        /// 가장 최근에 Undo한 지도 편집을 Redo합니다.
         /// </summary>
         public void Redo()
         {
+            CancelHeldObjectWithoutMessage();
             bool succeeded = _editService.TryRedo();
             _statusMessage = succeeded ? "편집을 다시 적용했습니다." : "Redo할 편집이 없습니다.";
             NotifyStateChanged();
         }
 
         /// <summary>
-        /// 선택된 활성 Cell을 기준으로 지정 방위의 인접 Cell 하나만 확장합니다.
+        /// 선택된 배치물을 Delete/Backspace 단축키로도 삭제할 수 있게 유지합니다.
         /// </summary>
-        public void ExpandGrid(GridDirection direction)
+        public void DeleteSelected()
         {
-            if (!_selectedGridCoordinate.HasValue || !_gridModel.Contains(_selectedGridCoordinate.Value))
-            {
-                _statusMessage = "먼저 확장의 기준이 될 활성 Grid 셀을 클릭하세요.";
-                NotifyStateChanged();
+            if (!HasSelectedPlacement || !_repository.TryGetById(_selectedPlacementId, out MapPlacementRecord placement))
                 return;
-            }
 
-            Vector2Int targetCoordinate = _selectedGridCoordinate.Value + MapFootprintUtility.DirectionToVector(direction);
+            DeletePlacementAt(placement.AnchorCoordinate);
+        }
 
-            if (_gridModel.Contains(targetCoordinate))
-            {
-                _statusMessage = $"{targetCoordinate} 셀은 이미 활성화되어 있습니다.";
-                NotifyStateChanged();
-                return;
-            }
-
-            bool succeeded = _editService.TryExpandGrid(targetCoordinate);
-
-            if (succeeded)
-            {
-                _selectedGridCoordinate = targetCoordinate;
-                _interactionMode = MapInteractionMode.Inspect;
-                _selectedDefinitionId = null;
-                _placementRotation = 0;
-                SetSelectedPlacement(null);
-                _statusMessage = $"{direction} 방향의 {targetCoordinate} 셀 하나를 확장했습니다. 같은 버튼을 누르면 연속 확장할 수 있습니다.";
-            }
-            else
-            {
-                _statusMessage = "해당 셀을 확장할 수 없습니다. 50x50 논리 범위 또는 인접 관계를 확인하세요.";
-            }
-
-            NotifyStateChanged();
+        /// <summary>
+        /// Escape 입력으로 현재 드래그를 취소합니다.
+        /// </summary>
+        public void CancelInteraction()
+        {
+            CancelHeldObject();
         }
 
         /// <summary>
@@ -359,12 +425,54 @@ namespace MapReconstruction.Poc
         }
 
         /// <summary>
-        /// 현재 지도를 절대 정답과 검증하고 모든 오류를 한 번에 Presentation/UI에 전달합니다.
+        /// 현재 스테이지의 절대 정답과 검증하고 모든 오류를 동시에 전달합니다.
         /// </summary>
         public void ValidateMap()
         {
             MapValidationResult result = _validationService.Validate();
             _eventHub.RaiseValidationCompleted(result);
+        }
+
+        /// <summary>
+        /// 이전 테스트 스테이지로 이동하며 현재 지도 편집 상태를 초기화합니다.
+        /// </summary>
+        public void SelectPreviousStage()
+        {
+            CancelHeldObjectWithoutMessage();
+
+            if (_stageService.TrySelectPreviousStage())
+            {
+                _statusMessage = $"{_stageService.CurrentStage.DisplayName}를 시작했습니다.";
+                NotifyStateChanged();
+            }
+        }
+
+        /// <summary>
+        /// 다음 테스트 스테이지로 이동하며 현재 지도 편집 상태를 초기화합니다.
+        /// </summary>
+        public void SelectNextStage()
+        {
+            CancelHeldObjectWithoutMessage();
+
+            if (_stageService.TrySelectNextStage())
+            {
+                _statusMessage = $"{_stageService.CurrentStage.DisplayName}를 시작했습니다.";
+                NotifyStateChanged();
+            }
+        }
+
+        /// <summary>
+        /// 현재 테스트 스테이지를 처음 Grid와 빈 지도 상태로 다시 시작합니다.
+        /// </summary>
+        public void ResetStage()
+        {
+            CancelHeldObjectWithoutMessage();
+
+            if (_stageService.ResetCurrentStage())
+            {
+                _statusMessage = $"{_stageService.CurrentStage.DisplayName}를 초기화했습니다.";
+                NotifyStateChanged();
+            }
         }
 
         /// <summary>
@@ -374,20 +482,16 @@ namespace MapReconstruction.Poc
         {
             List<MapPlacementRecord> placements = _repository.CreateSnapshot();
             List<Vector2Int> activeCells = _gridModel.CreateActiveCellSnapshot();
-            bool succeeded = _snapshotService.TryCapture(
-                activeCells,
-                _timeService.TimeOfDay,
-                placements,
-                out MapSnapshotData snapshot);
+            bool succeeded = _snapshotService.TryCapture(activeCells, _timeService.TimeOfDay, placements, out MapSnapshotData snapshot);
 
             if (succeeded)
             {
                 _selectedSnapshotIndex = _snapshotService.Snapshots.Count - 1;
-                _statusMessage = $"{snapshot.DisplayName}을 저장했습니다. 프로젝트 재실행 후에도 Snapshot은 유지됩니다.";
+                _statusMessage = $"{snapshot.DisplayName}을 저장했습니다.";
             }
             else
             {
-                _statusMessage = "지도 Snapshot은 최대 10개입니다. 기존 Snapshot을 삭제한 뒤 다시 저장하세요.";
+                _statusMessage = "지도 Snapshot은 최대 10개입니다.";
             }
 
             NotifyStateChanged();
@@ -399,15 +503,7 @@ namespace MapReconstruction.Poc
         public void SelectPreviousSnapshot()
         {
             int count = _snapshotService.Snapshots.Count;
-
-            if (count == 0)
-            {
-                _selectedSnapshotIndex = -1;
-                NotifyStateChanged();
-                return;
-            }
-
-            _selectedSnapshotIndex = _selectedSnapshotIndex <= 0 ? count - 1 : _selectedSnapshotIndex - 1;
+            _selectedSnapshotIndex = count == 0 ? -1 : (_selectedSnapshotIndex <= 0 ? count - 1 : _selectedSnapshotIndex - 1);
             NotifyStateChanged();
         }
 
@@ -417,25 +513,17 @@ namespace MapReconstruction.Poc
         public void SelectNextSnapshot()
         {
             int count = _snapshotService.Snapshots.Count;
-
-            if (count == 0)
-            {
-                _selectedSnapshotIndex = -1;
-                NotifyStateChanged();
-                return;
-            }
-
-            _selectedSnapshotIndex = _selectedSnapshotIndex < 0 || _selectedSnapshotIndex >= count - 1
-                ? 0
-                : _selectedSnapshotIndex + 1;
+            _selectedSnapshotIndex = count == 0 ? -1 : (_selectedSnapshotIndex < 0 || _selectedSnapshotIndex >= count - 1 ? 0 : _selectedSnapshotIndex + 1);
             NotifyStateChanged();
         }
 
         /// <summary>
-        /// 선택된 Snapshot을 Grid와 Placement 데이터로 복원해 즉시 다시 편집할 수 있게 합니다.
+        /// 선택된 Snapshot을 Grid와 Placement 데이터로 복원합니다.
         /// </summary>
         public void LoadSelectedSnapshot()
         {
+            CancelHeldObjectWithoutMessage();
+
             if (!_snapshotService.TryGetSnapshot(_selectedSnapshotIndex, out MapSnapshotData snapshot))
             {
                 _statusMessage = "불러올 Snapshot이 없습니다.";
@@ -446,32 +534,21 @@ namespace MapReconstruction.Poc
             List<Vector2Int> previousActiveCells = _gridModel.CreateActiveCellSnapshot();
             List<MapPlacementRecord> previousPlacements = _repository.CreateSnapshot();
 
-            if (!_gridModel.TrySetActiveCells(snapshot.ActiveCells))
-            {
-                _statusMessage = "Snapshot의 활성 Grid Cell 데이터가 현재 POC 규칙에 맞지 않습니다.";
-                NotifyStateChanged();
-                return;
-            }
-
-            if (!_repository.TryReplaceAll(snapshot.Placements))
+            if (!_gridModel.TrySetActiveCells(snapshot.ActiveCells) || !_repository.TryReplaceAll(snapshot.Placements))
             {
                 _gridModel.TrySetActiveCells(previousActiveCells);
                 _repository.TryReplaceAll(previousPlacements);
-                _statusMessage = "Snapshot의 배치 데이터를 복원하지 못했습니다.";
+                _statusMessage = "Snapshot을 복원하지 못했습니다.";
                 NotifyStateChanged();
                 return;
             }
 
             _editService.ClearHistory();
             _timeService.SetTime(snapshot.TimeOfDay);
-            _interactionMode = MapInteractionMode.Inspect;
-            _selectedDefinitionId = null;
-            _selectedGridCoordinate = null;
-            _placementRotation = 0;
             SetSelectedPlacement(null);
             _eventHub.RaiseGridChanged();
             _eventHub.RaisePlacementsChanged();
-            _statusMessage = $"{snapshot.DisplayName}을 불러왔습니다. 모든 배치는 계속 편집할 수 있습니다.";
+            _statusMessage = $"{snapshot.DisplayName}을 불러왔습니다.";
             NotifyStateChanged();
         }
 
@@ -506,114 +583,82 @@ namespace MapReconstruction.Poc
         }
 
         /// <summary>
-        /// Place 상태의 Grid 클릭을 실제 새 배치 Command로 변환합니다.
+        /// 현재 Drag 상태의 Footprint, 충돌 좌표, Drop 가능 여부를 계산해 Presentation에 발행합니다.
         /// </summary>
-        private void HandlePlaceClick(Vector2Int coordinate)
+        private void PublishHeldPreview(bool hasTarget, Vector2Int coordinate)
         {
-            if (string.IsNullOrWhiteSpace(_selectedDefinitionId))
-            {
-                _statusMessage = "배치할 종류를 먼저 선택하세요.";
-                NotifyStateChanged();
-                return;
-            }
+            _previewCells.Clear();
+            _blockedCells.Clear();
+            _blockingIds.Clear();
+            bool canDrop = false;
 
-            bool hasExistingPlacement = _repository.TryGetAt(coordinate, out MapPlacementRecord existingPlacement);
-            bool succeeded;
-            string instanceId;
-
-            if (hasExistingPlacement)
+            if (hasTarget && _catalog.TryGetDefinition(_heldDefinitionId, out MapPlaceableDefinitionSO definition))
             {
-                succeeded = _editService.TryReplace(
-                    existingPlacement.InstanceId,
-                    _selectedDefinitionId,
+                MapFootprintUtility.GetOccupiedCoordinates(definition, coordinate, _heldRotation, _previewCells);
+                _repository.GetBlockingPlacements(
+                    _heldDefinitionId,
                     coordinate,
-                    _placementRotation,
-                    out instanceId);
-            }
-            else
-            {
-                succeeded = _editService.TryPlace(_selectedDefinitionId, coordinate, _placementRotation, out instanceId);
+                    _heldRotation,
+                    _heldSourceInstanceId,
+                    _blockingIds,
+                    _blockedCells);
+
+                canDrop = string.IsNullOrWhiteSpace(_heldSourceInstanceId)
+                    ? _editService.CanPlace(_heldDefinitionId, coordinate, _heldRotation)
+                    : _editService.CanMoveWithDisplacement(_heldSourceInstanceId, coordinate, _heldRotation);
+
+                if (!canDrop && _blockedCells.Count == 0)
+                {
+                    for (int i = 0; i < _previewCells.Count; i++)
+                        _blockedCells.Add(_previewCells[i]);
+                }
             }
 
-            if (succeeded)
-            {
-                _selectedGridCoordinate = coordinate;
-                SetSelectedPlacement(instanceId);
-                _statusMessage = hasExistingPlacement
-                    ? $"{coordinate}의 기존 배치물을 새 배치물로 교체했습니다."
-                    : $"{coordinate}에 배치했습니다. 같은 종류를 계속 배치할 수 있습니다.";
-            }
-            else
-            {
-                _statusMessage = hasExistingPlacement
-                    ? "교체할 수 없습니다. 새 Footprint가 다른 배치와 겹치거나 Grid 밖으로 나갑니다."
-                    : "배치할 수 없습니다. 활성 Grid 밖이거나 다른 오브젝트와 겹칩니다.";
-            }
-
-            NotifyStateChanged();
+            _eventHub.RaiseDragPresentationChanged(new MapDragPresentationState(
+                true,
+                _heldDefinitionId,
+                _heldSourceInstanceId,
+                hasTarget,
+                coordinate,
+                _heldRotation,
+                canDrop,
+                _previewCells,
+                _blockedCells));
         }
 
         /// <summary>
-        /// Move 상태의 Grid 클릭을 선택된 배치물 이동 Command로 변환합니다.
+        /// Drag Presentation에 비활성 상태를 보내 Ghost와 원본 숨김 상태를 해제합니다.
         /// </summary>
-        private void HandleMoveClick(Vector2Int coordinate)
+        private void EndHeldDragVisual()
         {
-            if (!HasSelectedPlacement)
-            {
-                _interactionMode = MapInteractionMode.Inspect;
-                _statusMessage = "이동 대상이 없어 Move 상태를 종료했습니다.";
-                NotifyStateChanged();
-                return;
-            }
-
-            bool succeeded = _editService.TryMove(_selectedPlacementId, coordinate);
-
-            if (succeeded)
-            {
-                _selectedGridCoordinate = coordinate;
-                _interactionMode = MapInteractionMode.Inspect;
-                _statusMessage = $"배치물을 {coordinate}로 이동했습니다.";
-            }
-            else
-            {
-                _statusMessage = "해당 위치로 이동할 수 없습니다. 다른 위치를 선택하거나 Esc로 취소하세요.";
-            }
-
-            NotifyStateChanged();
+            _eventHub.RaiseDragPresentationChanged(MapDragPresentationState.Inactive());
         }
 
         /// <summary>
-        /// Inspect 상태에서 클릭한 셀의 배치물을 선택하거나 빈 셀이면 선택을 해제합니다.
+        /// 현재 들고 있는 오브젝트 관련 런타임 상태를 초기화합니다.
         /// </summary>
-        private void HandleInspectClick(Vector2Int coordinate)
+        private void ClearHeldState()
         {
-            if (!_gridModel.Contains(coordinate))
-            {
-                _selectedGridCoordinate = null;
-                SetSelectedPlacement(null);
-                _statusMessage = "현재 활성화되지 않은 Grid 영역입니다.";
-                NotifyStateChanged();
-                return;
-            }
-
-            _selectedGridCoordinate = coordinate;
-
-            if (_repository.TryGetAt(coordinate, out MapPlacementRecord placement))
-            {
-                SetSelectedPlacement(placement.InstanceId);
-                _statusMessage = $"{GetDefinitionDisplayName(placement.DefinitionId)}을 선택했습니다. 이 셀을 기준으로 Grid를 한 칸 확장할 수도 있습니다.";
-            }
-            else
-            {
-                SetSelectedPlacement(null);
-                _statusMessage = $"빈 Grid 셀 {coordinate}을 선택했습니다. N/E/S/W 버튼으로 인접 Cell 하나를 확장할 수 있습니다.";
-            }
-
-            NotifyStateChanged();
+            _heldDefinitionId = null;
+            _heldSourceInstanceId = null;
+            _heldRotation = 0;
+            _heldTargetAnchor = null;
         }
 
         /// <summary>
-        /// 검증 결과에서 누락된 모든 Solution과 연결된 단서를 동시에 붉게 강조합니다.
+        /// Undo/Stage 전환 내부 처리에서 별도 상태 문구 없이 Drag만 안전하게 취소합니다.
+        /// </summary>
+        private void CancelHeldObjectWithoutMessage()
+        {
+            if (!IsHoldingObject)
+                return;
+
+            EndHeldDragVisual();
+            ClearHeldState();
+        }
+
+        /// <summary>
+        /// 검증 결과에서 누락된 모든 Solution과 연결된 현재 Stage 단서를 동시에 붉게 강조합니다.
         /// </summary>
         private void HandleValidationCompleted(MapValidationResult result)
         {
@@ -639,31 +684,32 @@ namespace MapReconstruction.Poc
                 _clueViews[clueIndex].SetHighlighted(highlighted);
             }
 
-            if (result.IsSuccess)
-            {
-                _statusMessage = "지도 제작 완료: 모든 배치의 종류, 좌표, 회전이 정답과 일치합니다.";
-            }
-            else
-            {
-                _statusMessage = $"검증 실패: 잘못 배치 {result.InvalidPlacementIds.Count}개 / 누락 {result.MissingSolutionIds.Count}개. 누락과 관련된 단서를 확인하세요.";
-            }
-
+            _statusMessage = result.IsSuccess
+                ? $"{_stageService.CurrentStage.DisplayName} 해결 완료: 모든 종류, 좌표, 회전이 정답과 일치합니다."
+                : $"검증 실패: 잘못 배치 {result.InvalidPlacementIds.Count}개 / 누락 {result.MissingSolutionIds.Count}개.";
             NotifyStateChanged();
         }
 
         /// <summary>
-        /// Grid 확장 이벤트가 들어오면 크기 표시를 갱신합니다.
+        /// Stage가 바뀌면 단서 표시 데이터를 새 문제 기준으로 완전히 교체합니다.
+        /// </summary>
+        private void HandleStageChanged(MapStageDefinitionSO stage)
+        {
+            SetSelectedPlacement(null);
+            RebuildCluesForCurrentStage();
+            NotifyStateChanged();
+        }
+
+        /// <summary>
+        /// Grid 변경을 UI에 반영합니다.
         /// </summary>
         private void HandleGridChanged()
         {
-            if (_selectedGridCoordinate.HasValue && !_gridModel.Contains(_selectedGridCoordinate.Value))
-                _selectedGridCoordinate = null;
-
             NotifyStateChanged();
         }
 
         /// <summary>
-        /// Undo/Delete 등으로 선택 대상이 사라진 경우 선택을 안전하게 해제하고 UI를 갱신합니다.
+        /// Undo/Delete 등으로 선택 대상이 사라진 경우 선택을 안전하게 해제합니다.
         /// </summary>
         private void HandlePlacementsChanged()
         {
@@ -674,7 +720,7 @@ namespace MapReconstruction.Poc
         }
 
         /// <summary>
-        /// 시간 변경 이벤트가 들어오면 시간 표시 문자열과 Slider를 갱신합니다.
+        /// 시간 변경 이벤트를 UI에 반영합니다.
         /// </summary>
         private void HandleTimeChanged(float timeOfDay)
         {
@@ -682,7 +728,7 @@ namespace MapReconstruction.Poc
         }
 
         /// <summary>
-        /// 카탈로그 정의를 UI가 직접 SO를 읽지 않아도 되는 표시 데이터로 변환합니다.
+        /// 카탈로그 정의를 UI 표시 전용 데이터로 변환합니다.
         /// </summary>
         private void BuildPlaceableOptions()
         {
@@ -693,26 +739,31 @@ namespace MapReconstruction.Poc
             {
                 MapPlaceableDefinitionSO definition = definitions[i];
 
-                if (definition == null)
-                    continue;
-
-                _placeableOptions.Add(new MapPlaceableOptionViewData(
-                    definition.Id,
-                    definition.DisplayName,
-                    definition.Category.ToString()));
+                if (definition != null)
+                    _placeableOptions.Add(new MapPlaceableOptionViewData(definition.Id, definition.DisplayName, definition.Category.ToString()));
             }
         }
 
         /// <summary>
-        /// 자연어 단서 SO를 UI 표시 전용 데이터로 한 번 복사합니다.
+        /// 현재 Stage SO의 자연어 단서를 UI 표시 전용 데이터로 복사합니다.
         /// </summary>
-        private void BuildClueViews()
+        private void RebuildCluesForCurrentStage()
         {
+            _clueDefinitions.Clear();
             _clueViews.Clear();
+            MapStageDefinitionSO stage = _stageService.CurrentStage;
 
-            for (int i = 0; i < _clueDefinitions.Count; i++)
+            if (stage == null)
+                return;
+
+            for (int i = 0; i < stage.Clues.Count; i++)
             {
-                ClueDefinitionSO clue = _clueDefinitions[i];
+                ClueDefinitionSO clue = stage.Clues[i];
+
+                if (clue == null)
+                    continue;
+
+                _clueDefinitions.Add(clue);
                 _clueViews.Add(new MapClueViewData(clue.Id, clue.DisplayText, clue.Speaker, clue.Source));
             }
         }
@@ -727,37 +778,31 @@ namespace MapReconstruction.Poc
         }
 
         /// <summary>
-        /// 현재 상호작용 상태를 사용자가 이해하기 쉬운 한국어 문자열로 변환합니다.
+        /// 현재 조작 상태를 사용자가 이해하기 쉬운 문자열로 변환합니다.
         /// </summary>
         private string BuildModeLabel()
         {
-            switch (_interactionMode)
-            {
-                case MapInteractionMode.Place:
-                    return $"모드: 배치 ({GetDefinitionDisplayName(_selectedDefinitionId)})";
-                case MapInteractionMode.Move:
-                    return "모드: 이동 목적지 선택";
-                default:
-                    return "모드: 선택/검토";
-            }
+            if (!IsHoldingObject)
+                return "모드: 지도 검토 / 드래그 대기";
+
+            return string.IsNullOrWhiteSpace(_heldSourceInstanceId)
+                ? $"모드: 새 배치 드래그 ({GetDefinitionDisplayName(_heldDefinitionId)})"
+                : $"모드: 기존 배치 이동 ({GetDefinitionDisplayName(_heldDefinitionId)})";
         }
 
         /// <summary>
-        /// 현재 선택된 배치물의 이름, 좌표, 회전 정보를 문자열로 만듭니다.
+        /// 현재 선택된 배치물의 이름, 좌표, 회전을 표시합니다.
         /// </summary>
         private string BuildSelectedPlacementLabel()
         {
             if (HasSelectedPlacement && _repository.TryGetById(_selectedPlacementId, out MapPlacementRecord placement))
                 return $"선택: {GetDefinitionDisplayName(placement.DefinitionId)}  {placement.AnchorCoordinate}  {placement.RotationQuarterTurns * 90}°";
 
-            if (_selectedGridCoordinate.HasValue)
-                return $"선택 셀: {_selectedGridCoordinate.Value}  (배치 없음)";
-
             return "선택: 없음";
         }
 
         /// <summary>
-        /// Snapshot 현재 선택 항목과 전체 개수를 표시할 문자열을 만듭니다.
+        /// Snapshot 현재 선택 항목과 전체 개수를 표시합니다.
         /// </summary>
         private string BuildSnapshotLabel()
         {

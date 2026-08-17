@@ -14,6 +14,7 @@ namespace MapReconstruction.Poc
         private readonly Dictionary<Vector2Int, string> _occupancyByCoordinate = new Dictionary<Vector2Int, string>();
         private readonly List<MapPlacementRecord> _placements = new List<MapPlacementRecord>();
         private readonly List<Vector2Int> _coordinateBuffer = new List<Vector2Int>(16);
+        private readonly List<string> _ignoredInstanceBuffer = new List<string>(4);
 
         public IReadOnlyList<MapPlacementRecord> Placements => _placements;
 
@@ -57,6 +58,46 @@ namespace MapReconstruction.Poc
         /// </summary>
         public bool CanPlace(string definitionId, Vector2Int anchorCoordinate, int rotationQuarterTurns, string ignoredInstanceId = null)
         {
+            return CanPlaceIgnoring(definitionId, anchorCoordinate, rotationQuarterTurns, ignoredInstanceId, null, null);
+        }
+
+        /// <summary>
+        /// 이동 교환 계산을 위해 최대 두 Instance와 예약 좌표를 점유 검사에서 제외합니다.
+        /// </summary>
+        public bool CanPlaceIgnoring(
+            string definitionId,
+            Vector2Int anchorCoordinate,
+            int rotationQuarterTurns,
+            string ignoredInstanceIdA,
+            string ignoredInstanceIdB,
+            IReadOnlyList<Vector2Int> reservedCoordinates)
+        {
+            _ignoredInstanceBuffer.Clear();
+
+            if (!string.IsNullOrWhiteSpace(ignoredInstanceIdA))
+                _ignoredInstanceBuffer.Add(ignoredInstanceIdA);
+
+            if (!string.IsNullOrWhiteSpace(ignoredInstanceIdB) && ignoredInstanceIdB != ignoredInstanceIdA)
+                _ignoredInstanceBuffer.Add(ignoredInstanceIdB);
+
+            return CanPlaceIgnoringMany(
+                definitionId,
+                anchorCoordinate,
+                rotationQuarterTurns,
+                _ignoredInstanceBuffer,
+                reservedCoordinates);
+        }
+
+        /// <summary>
+        /// 여러 이동 대상의 기존 점유를 무시하고 예약 좌표와만 충돌하지 않는 후보 위치인지 검사합니다.
+        /// </summary>
+        public bool CanPlaceIgnoringMany(
+            string definitionId,
+            Vector2Int anchorCoordinate,
+            int rotationQuarterTurns,
+            IReadOnlyList<string> ignoredInstanceIds,
+            IReadOnlyList<Vector2Int> reservedCoordinates)
+        {
             if (!_catalog.TryGetDefinition(definitionId, out MapPlaceableDefinitionSO definition))
                 return false;
 
@@ -69,14 +110,56 @@ namespace MapReconstruction.Poc
             {
                 Vector2Int coordinate = _coordinateBuffer[i];
 
-                if (!_gridModel.Contains(coordinate))
+                if (!_gridModel.Contains(coordinate) || ContainsCoordinate(reservedCoordinates, coordinate))
                     return false;
 
-                if (_occupancyByCoordinate.TryGetValue(coordinate, out string occupantId) && occupantId != ignoredInstanceId)
+                if (!_occupancyByCoordinate.TryGetValue(coordinate, out string occupantId))
+                    continue;
+
+                if (!ContainsInstanceId(ignoredInstanceIds, occupantId))
                     return false;
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// 예상 Footprint에서 다른 배치물과 충돌하는 좌표와 Instance ID를 중복 없이 수집합니다.
+        /// </summary>
+        public void GetBlockingPlacements(
+            string definitionId,
+            Vector2Int anchorCoordinate,
+            int rotationQuarterTurns,
+            string ignoredInstanceId,
+            List<string> blockingInstanceIds,
+            List<Vector2Int> blockedCoordinates)
+        {
+            blockingInstanceIds?.Clear();
+            blockedCoordinates?.Clear();
+
+            if (!_catalog.TryGetDefinition(definitionId, out MapPlaceableDefinitionSO definition))
+                return;
+
+            MapFootprintUtility.GetOccupiedCoordinates(definition, anchorCoordinate, rotationQuarterTurns, _coordinateBuffer);
+
+            for (int i = 0; i < _coordinateBuffer.Count; i++)
+            {
+                Vector2Int coordinate = _coordinateBuffer[i];
+
+                if (!_gridModel.Contains(coordinate))
+                {
+                    AddUniqueCoordinate(blockedCoordinates, coordinate);
+                    continue;
+                }
+
+                if (!_occupancyByCoordinate.TryGetValue(coordinate, out string occupantId) || occupantId == ignoredInstanceId)
+                    continue;
+
+                if (blockingInstanceIds != null && !blockingInstanceIds.Contains(occupantId))
+                    blockingInstanceIds.Add(occupantId);
+
+                AddUniqueCoordinate(blockedCoordinates, coordinate);
+            }
         }
 
         /// <summary>
@@ -208,6 +291,50 @@ namespace MapReconstruction.Poc
                 if (_occupancyByCoordinate.TryGetValue(coordinate, out string instanceId) && instanceId == placement.InstanceId)
                     _occupancyByCoordinate.Remove(coordinate);
             }
+        }
+
+
+        /// <summary>
+        /// 무시 대상 Instance ID 목록에 특정 ID가 포함되어 있는지 작은 목록 기준 선형 탐색합니다.
+        /// </summary>
+        private static bool ContainsInstanceId(IReadOnlyList<string> instanceIds, string target)
+        {
+            if (instanceIds == null)
+                return false;
+
+            for (int i = 0; i < instanceIds.Count; i++)
+            {
+                if (instanceIds[i] == target)
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 예약 좌표 목록에 특정 셀이 포함되어 있는지 작은 Footprint 기준 선형 탐색합니다.
+        /// </summary>
+        private static bool ContainsCoordinate(IReadOnlyList<Vector2Int> coordinates, Vector2Int target)
+        {
+            if (coordinates == null)
+                return false;
+
+            for (int i = 0; i < coordinates.Count; i++)
+            {
+                if (coordinates[i] == target)
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 좌표 Buffer에 동일 좌표를 중복 추가하지 않습니다.
+        /// </summary>
+        private static void AddUniqueCoordinate(List<Vector2Int> coordinates, Vector2Int coordinate)
+        {
+            if (coordinates != null && !coordinates.Contains(coordinate))
+                coordinates.Add(coordinate);
         }
 
         /// <summary>

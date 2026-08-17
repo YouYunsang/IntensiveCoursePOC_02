@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4fa10427598f0384e9073a230e176d17, type: 3}
+  m_Name: Clue05
+  m_EditorClassIdentifier: Assembly-CSharp::MapReconstruction.Poc.ClueDefinitionSO
+  _id: s5_c5
+  _displayText: "\uC624\uD6C4 7\uC2DC \uC0AC\uC9C4\uC5D0\uC11C\uB294 \uC11C\uCABD\uC5D0\uC11C
+    \uB0AE\uAC8C \uB4E4\uC5B4\uC628 \uBE5B \uB54C\uBB38\uC5D0 \uB192\uC740 \uD68C\uAD00\uC758
+    \uADF8\uB9BC\uC790\uAC00 \uB3D9\uCABD\uC758 \uC791\uC740 \uC9D1 \uCABD\uC73C\uB85C
+    \uAE38\uAC8C \uBED7\uC5B4 \uC788\uB2E4. \uC2DC\uAC04 \uC2AC\uB77C\uC774\uB354\uB97C
+    19:00\uC5D0 \uB9DE\uCDB0 \uD655\uC778\uD560 \uC218 \uC788\uB2E4."
+  _speaker: "19:00 \uC0AC\uC9C4"
+  _source: "\uBB3C\uB9AC \uB2E8\uC11C"
+  _relatedSolutionIds:
+  - s5_hall
+  - s5_house

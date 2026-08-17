@@ -28,7 +28,7 @@ MonoBehaviour:
   _cameraMaxDistance: 40
   _cameraOrbitSensitivity: 0.18
   _cameraPanSensitivity: 0.0025
-  _cameraZoomSensitivity: 0.01
+  _cameraZoomSensitivity: 0.03
   _cameraFieldOfView: 45
   _cameraBackgroundColor: {r: 0.04, g: 0.04, b: 0.045, a: 1}
   _cameraNearClipPlane: 0.05
@@ -51,3 +51,8 @@ MonoBehaviour:
   _selectedLiftHeight: 0.08
   _selectionTweenDuration: 0.12
   _maxSnapshotCount: 10
+  _heldObjectScale: 0.68
+  _heldObjectLiftHeight: 0.45
+  _validPreviewColor: {r: 0.25, g: 0.85, b: 0.35, a: 0.72}
+  _invalidPreviewColor: {r: 1, g: 0.18, b: 0.15, a: 0.82}
+  _gridExpansionMarkerColor: {r: 0.95, g: 0.84, b: 0.28, a: 1}

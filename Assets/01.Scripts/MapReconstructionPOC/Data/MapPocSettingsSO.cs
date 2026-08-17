@@ -59,7 +59,7 @@ namespace MapReconstruction.Poc
         private float _cameraPanSensitivity = 0.0025f;
 
         [SerializeField, Min(0.0001f), Tooltip("마우스 휠 Zoom 감도입니다.")]
-        private float _cameraZoomSensitivity = 0.01f;
+        private float _cameraZoomSensitivity = 0.03f;
 
         [SerializeField, Range(20f, 90f), Tooltip("POC 카메라의 Field Of View입니다.")]
         private float _cameraFieldOfView = 45f;
@@ -129,6 +129,22 @@ namespace MapReconstruction.Poc
         [SerializeField, Range(1, 10), Tooltip("런타임에 유지할 수 있는 지도 Snapshot 최대 개수입니다.")]
         private int _maxSnapshotCount = 10;
 
+        [Header("Drag Placement")]
+        [SerializeField, Range(0.3f, 1f), Tooltip("마우스로 들고 있는 배치물 프리뷰의 원본 대비 스케일입니다.")]
+        private float _heldObjectScale = 0.68f;
+
+        [SerializeField, Min(0f), Tooltip("드래그 프리뷰가 Grid 바닥에서 떠 있는 높이입니다.")]
+        private float _heldObjectLiftHeight = 0.45f;
+
+        [SerializeField, Tooltip("배치 가능한 예상 셀의 하이라이트 색상입니다.")]
+        private Color _validPreviewColor = new Color(0.25f, 0.85f, 0.35f, 0.72f);
+
+        [SerializeField, Tooltip("충돌하거나 배치 불가능한 예상 셀의 하이라이트 색상입니다.")]
+        private Color _invalidPreviewColor = new Color(1f, 0.18f, 0.15f, 0.82f);
+
+        [SerializeField, Tooltip("Grid 확장 가능 위치의 + 마커 색상입니다.")]
+        private Color _gridExpansionMarkerColor = new Color(0.95f, 0.84f, 0.28f, 1f);
+
         public float CellSize => _cellSize;
         public int InitialGridWidth => _initialGridWidth;
         public int InitialGridHeight => _initialGridHeight;
@@ -168,6 +184,11 @@ namespace MapReconstruction.Poc
         public float SelectedLiftHeight => _selectedLiftHeight;
         public float SelectionTweenDuration => _selectionTweenDuration;
         public int MaxSnapshotCount => _maxSnapshotCount;
+        public float HeldObjectScale => _heldObjectScale;
+        public float HeldObjectLiftHeight => _heldObjectLiftHeight;
+        public Color ValidPreviewColor => _validPreviewColor;
+        public Color InvalidPreviewColor => _invalidPreviewColor;
+        public Color GridExpansionMarkerColor => _gridExpansionMarkerColor;
 
         /// <summary>
         /// Inspector에서 잘못된 범위가 입력되었을 때 런타임 규칙에 맞게 값을 보정합니다.
@@ -193,6 +214,8 @@ namespace MapReconstruction.Poc
             _sunVisualScale = Mathf.Max(0.05f, _sunVisualScale);
             _selectedLiftHeight = Mathf.Max(0f, _selectedLiftHeight);
             _maxSnapshotCount = Mathf.Clamp(_maxSnapshotCount, 1, 10);
+            _heldObjectScale = Mathf.Clamp(_heldObjectScale, 0.3f, 1f);
+            _heldObjectLiftHeight = Mathf.Max(0f, _heldObjectLiftHeight);
         }
     }
 }
