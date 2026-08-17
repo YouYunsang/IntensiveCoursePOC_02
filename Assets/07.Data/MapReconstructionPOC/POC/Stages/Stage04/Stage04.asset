@@ -13,9 +13,8 @@ MonoBehaviour:
   m_Name: Stage04
   m_EditorClassIdentifier: Assembly-CSharp::MapReconstruction.Poc.MapStageDefinitionSO
   _id: stage_04
-  _displayName: "\uB4A4\uC9D1\uD78C L\uC790 \uD68C\uAD00"
-  _objectiveText: "\uBE44\uC815\uD615 3\uCE78 \uD68C\uAD00\uC758 Anchor\uC640 90\uB3C4
-    \uD68C\uC804\uC744 \uC815\uD655\uD788 \uD574\uC11D\uD558\uC138\uC694."
+  _displayName: "\ub3cc\uc544\uac04 L\uc790 \ud68c\uad00"
+  _objectiveText: "\ud68c\uad00 \ub3c4\uba74\uc740 \ud604\uc7a5\uc5d0\uc11c 90\ub3c4 \ub3cc\uc544\uac04 \ucc44 \uc2dc\uacf5\ub418\uc5c8\uc2b5\ub2c8\ub2e4. \uc8fc\ubcc0 \uae30\ub85d\uc744 \ub300\uc870\ud574 \uc2e4\uc81c L\uc790 \ubaa8\uc591\uacfc \uac74\ubb3c \ubc29\ud5a5\uc744 \ubcf5\uc6d0\ud558\uc138\uc694."
   _solution: {fileID: 11400000, guid: 10da791e9d335ba4da69229682e1a32d, type: 2}
   _clues:
   - {fileID: 11400000, guid: aade632b6f276f744a98fbae5280da7f, type: 2}

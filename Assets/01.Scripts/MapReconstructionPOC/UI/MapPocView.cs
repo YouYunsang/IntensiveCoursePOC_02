@@ -39,8 +39,7 @@ namespace MapReconstruction.Poc
         private Button _undoButton;
         private Button _redoButton;
         private Button _saveSnapshotButton;
-        private Button _previousStageButton;
-        private Button _nextStageButton;
+        private Button _deleteSnapshotButton;
         private Text _stageText;
         private Text _stageObjectiveText;
         private readonly StringBuilder _clueBuilder = new StringBuilder(2048);
@@ -161,11 +160,19 @@ namespace MapReconstruction.Poc
                 MutedTextColor,
                 48f);
 
-            CreateSectionLabel(panel.transform, "지도 Snapshot (최대 10)");
-            _snapshotText = CreateLabel("Snapshot Label", panel.transform, string.Empty, SMALL_FONT_SIZE, TextAnchor.MiddleLeft, MutedTextColor, 42f);
+            CreateSectionLabel(panel.transform, "지도 Snapshot");
+            CreateLabel(
+                "Snapshot Help",
+                panel.transform,
+                "수동 Snapshot은 최대 10개입니다. Stage를 클리어하면 당시 지도는 별도의 보호된 Snapshot으로 자동 보존됩니다.",
+                SMALL_FONT_SIZE,
+                TextAnchor.UpperLeft,
+                MutedTextColor,
+                54f);
+            _snapshotText = CreateLabel("Snapshot Label", panel.transform, string.Empty, SMALL_FONT_SIZE, TextAnchor.MiddleLeft, MutedTextColor, 54f);
             CreateHorizontalButtonRow(panel.transform, out _, "◀ 이전", _viewModel.SelectPreviousSnapshot, out _, "다음 ▶", _viewModel.SelectNextSnapshot);
             CreateHorizontalButtonRow(panel.transform, out _saveSnapshotButton, "저장", _viewModel.SaveSnapshot, out _, "불러오기", _viewModel.LoadSelectedSnapshot);
-            CreateButton("Delete Snapshot", panel.transform, "Snapshot 삭제", _viewModel.DeleteSelectedSnapshot, ELEMENT_HEIGHT);
+            _deleteSnapshotButton = CreateButton("Delete Snapshot", panel.transform, "Snapshot 삭제", _viewModel.DeleteSelectedSnapshot, ELEMENT_HEIGHT);
         }
 
         /// <summary>
@@ -191,7 +198,14 @@ namespace MapReconstruction.Poc
 
             _stageText = CreateLabel("Stage Title", panel.transform, string.Empty, TITLE_FONT_SIZE, TextAnchor.MiddleLeft, PrimaryTextColor, 34f);
             _stageObjectiveText = CreateLabel("Stage Objective", panel.transform, string.Empty, SMALL_FONT_SIZE, TextAnchor.UpperLeft, MutedTextColor, 62f);
-            CreateHorizontalButtonRow(panel.transform, out _previousStageButton, "◀ 이전 Stage", _viewModel.SelectPreviousStage, out _nextStageButton, "다음 Stage ▶", _viewModel.SelectNextStage);
+            CreateLabel(
+                "Stage Progress Help",
+                panel.transform,
+                "정답 검증에 성공하면 클리어 지도를 자동 Snapshot으로 보존한 뒤 다음 Stage로 즉시 이동합니다. 이전 Stage로 돌아갈 수 없습니다.",
+                SMALL_FONT_SIZE,
+                TextAnchor.UpperLeft,
+                MutedTextColor,
+                62f);
             CreateButton("Reset Stage", panel.transform, "현재 Stage 초기화", _viewModel.ResetStage, ELEMENT_HEIGHT);
 
             CreateLabel("Clue Title", panel.transform, "획득한 단서", TITLE_FONT_SIZE, TextAnchor.MiddleLeft, PrimaryTextColor, 34f);
@@ -307,8 +321,7 @@ namespace MapReconstruction.Poc
             _undoButton.interactable = _viewModel.CanUndo;
             _redoButton.interactable = _viewModel.CanRedo;
             _saveSnapshotButton.interactable = _viewModel.CanSaveSnapshot;
-            _previousStageButton.interactable = _viewModel.CanSelectPreviousStage;
-            _nextStageButton.interactable = _viewModel.CanSelectNextStage;
+            _deleteSnapshotButton.interactable = _viewModel.CanDeleteSelectedSnapshot;
             _stageText.text = _viewModel.StageLabel;
             _stageObjectiveText.text = _viewModel.StageObjective;
             RefreshClueText();

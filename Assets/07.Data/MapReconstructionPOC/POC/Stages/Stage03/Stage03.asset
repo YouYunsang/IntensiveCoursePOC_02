@@ -13,9 +13,8 @@ MonoBehaviour:
   m_Name: Stage03
   m_EditorClassIdentifier: Assembly-CSharp::MapReconstruction.Poc.MapStageDefinitionSO
   _id: stage_03
-  _displayName: "\uACBD\uACC4 \uBC16\uC758 \uAC70\uB9AC"
-  _objectiveText: "\uC678\uACFD + \uB9C8\uCEE4\uB85C \uD544\uC694\uD55C \uC140\uB9CC
-    \uD655\uC7A5\uD55C \uB4A4 \uACBD\uACC4 \uBC16 \uAC74\uBB3C\uAE4C\uC9C0 \uBCF5\uC6D0\uD558\uC138\uC694."
+  _displayName: "\uacbd\uacc4 \ubc16\uc758 \uac70\ub9ac"
+  _objectiveText: "\uc624\ub798\ub41c \uc9c0\ub3c4\uc758 \uac00\uc7a5\uc790\ub9ac\uac00 \ucc22\uaca8 \ub098\uac14\uc2b5\ub2c8\ub2e4. \ub0a8\uc740 \uae30\ub85d\uc744 \ub530\ub77c \ud544\uc694\ud55c \uce78\uc744 \ud655\uc7a5\ud558\uace0 \uc9c0\ub3c4 \ubc16\uc73c\ub85c \uc774\uc5b4\uc9c4 \uac70\ub9ac\uae4c\uc9c0 \ubcf5\uc6d0\ud558\uc138\uc694."
   _solution: {fileID: 11400000, guid: f25568c4c7c87f64fa053d16b8b71479, type: 2}
   _clues:
   - {fileID: 11400000, guid: 1d7d021c56caa204b90118468e671e14, type: 2}

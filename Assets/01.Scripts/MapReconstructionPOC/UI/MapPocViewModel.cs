@@ -68,6 +68,7 @@ namespace MapReconstruction.Poc
         private readonly MapSnapshotService _snapshotService;
         private readonly MapTimeService _timeService;
         private readonly MapStageService _stageService;
+        private readonly MapStageCompletionService _stageCompletionService;
         private readonly MapEventHub _eventHub;
         private readonly List<MapPlaceableOptionViewData> _placeableOptions = new List<MapPlaceableOptionViewData>();
         private readonly List<ClueDefinitionSO> _clueDefinitions = new List<ClueDefinitionSO>();
@@ -97,12 +98,11 @@ namespace MapReconstruction.Poc
         public bool HasSelectedPlacement => !string.IsNullOrWhiteSpace(_selectedPlacementId);
         public int SnapshotCount => _snapshotService.Snapshots.Count;
         public bool CanSaveSnapshot => _snapshotService.HasCapacity;
+        public bool CanDeleteSelectedSnapshot => _snapshotService.CanDelete(_selectedSnapshotIndex);
         public MapGridBounds GridBounds => _gridModel.Bounds;
         public int ActiveGridCellCount => _gridModel.ActiveCellCount;
         public int CurrentStageNumber => _stageService.CurrentStageIndex + 1;
         public int StageCount => _stageService.StageCount;
-        public bool CanSelectPreviousStage => _stageService.CurrentStageIndex > 0;
-        public bool CanSelectNextStage => _stageService.CurrentStageIndex < _stageService.StageCount - 1;
         public string StageLabel => _stageService.CurrentStage != null
             ? $"STAGE {CurrentStageNumber}/{StageCount}  {_stageService.CurrentStage.DisplayName}"
             : "STAGE";
@@ -125,6 +125,7 @@ namespace MapReconstruction.Poc
             MapSnapshotService snapshotService,
             MapTimeService timeService,
             MapStageService stageService,
+            MapStageCompletionService stageCompletionService,
             MapEventHub eventHub)
         {
             _gridModel = gridModel;
@@ -135,6 +136,7 @@ namespace MapReconstruction.Poc
             _snapshotService = snapshotService;
             _timeService = timeService;
             _stageService = stageService;
+            _stageCompletionService = stageCompletionService;
             _eventHub = eventHub;
 
             BuildPlaceableOptions();
@@ -425,38 +427,43 @@ namespace MapReconstruction.Poc
         }
 
         /// <summary>
-        /// 현재 스테이지의 절대 정답과 검증하고 모든 오류를 동시에 전달합니다.
+        /// 현재 Stage를 검증하고 성공 시 클리어 Snapshot을 보존한 뒤 다음 Stage로 즉시 자동 이동합니다.
+        /// 검증 이벤트 처리가 모두 끝난 뒤 Stage를 전환하여 이전 Stage 검증 결과가 새 Stage Presentation에 섞이지 않도록 합니다.
         /// </summary>
         public void ValidateMap()
         {
+            CancelHeldObjectWithoutMessage();
             MapValidationResult result = _validationService.Validate();
             _eventHub.RaiseValidationCompleted(result);
-        }
 
-        /// <summary>
-        /// 이전 테스트 스테이지로 이동하며 현재 지도 편집 상태를 초기화합니다.
-        /// </summary>
-        public void SelectPreviousStage()
-        {
-            CancelHeldObjectWithoutMessage();
+            if (!result.IsSuccess)
+                return;
 
-            if (_stageService.TrySelectPreviousStage())
+            MapStageCompletionResult completionResult = _stageCompletionService.CompleteCurrentStage();
+
+            if (!string.IsNullOrWhiteSpace(completionResult.SnapshotId)
+                && _snapshotService.TryFindIndexById(completionResult.SnapshotId, out int snapshotIndex))
             {
-                _statusMessage = $"{_stageService.CurrentStage.DisplayName}를 시작했습니다.";
-                NotifyStateChanged();
+                _selectedSnapshotIndex = snapshotIndex;
             }
-        }
 
-        /// <summary>
-        /// 다음 테스트 스테이지로 이동하며 현재 지도 편집 상태를 초기화합니다.
-        /// </summary>
-        public void SelectNextStage()
-        {
-            CancelHeldObjectWithoutMessage();
-
-            if (_stageService.TrySelectNextStage())
+            if (!completionResult.Succeeded)
             {
-                _statusMessage = $"{_stageService.CurrentStage.DisplayName}를 시작했습니다.";
+                _statusMessage = completionResult.ErrorMessage;
+                NotifyStateChanged();
+                return;
+            }
+
+            if (completionResult.AllStagesCompleted)
+            {
+                _statusMessage = $"{completionResult.CompletedStageName} 해결 완료. 클리어 지도를 Snapshot으로 보존했습니다. 모든 Stage를 완료했습니다.";
+                NotifyStateChanged();
+                return;
+            }
+
+            if (completionResult.AdvancedToNextStage)
+            {
+                _statusMessage = $"{completionResult.CompletedStageName} 해결 완료. 클리어 지도를 Snapshot으로 보존하고 {completionResult.CurrentStageName}로 이동했습니다.";
                 NotifyStateChanged();
             }
         }
@@ -491,7 +498,7 @@ namespace MapReconstruction.Poc
             }
             else
             {
-                _statusMessage = "지도 Snapshot은 최대 10개입니다.";
+                _statusMessage = "수동 지도 Snapshot은 최대 10개입니다. Stage 클리어 Snapshot은 별도로 자동 보존됩니다.";
             }
 
             NotifyStateChanged();
@@ -553,15 +560,24 @@ namespace MapReconstruction.Poc
         }
 
         /// <summary>
-        /// 선택된 Snapshot을 영구 목록에서 삭제합니다.
+        /// 선택된 수동 Snapshot을 삭제하며 Stage 클리어 자동 Snapshot은 기록 보존을 위해 삭제하지 않습니다.
         /// </summary>
         public void DeleteSelectedSnapshot()
         {
+            if (_selectedSnapshotIndex >= 0
+                && _selectedSnapshotIndex < _snapshotService.Snapshots.Count
+                && _snapshotService.Snapshots[_selectedSnapshotIndex].IsStageClear)
+            {
+                _statusMessage = "Stage 클리어 Snapshot은 진행 기록이므로 삭제할 수 없습니다.";
+                NotifyStateChanged();
+                return;
+            }
+
             bool succeeded = _snapshotService.TryDelete(_selectedSnapshotIndex);
 
             if (!succeeded)
             {
-                _statusMessage = "삭제할 Snapshot이 없습니다.";
+                _statusMessage = "삭제할 수동 Snapshot이 없습니다.";
                 NotifyStateChanged();
                 return;
             }
@@ -812,7 +828,8 @@ namespace MapReconstruction.Poc
                 return "Snapshot: 없음 (0/10)";
 
             MapSnapshotData snapshot = _snapshotService.Snapshots[_selectedSnapshotIndex];
-            return $"Snapshot: {snapshot.DisplayName} ({_selectedSnapshotIndex + 1}/{count})\n{snapshot.CreatedAt}";
+            string kindLabel = snapshot.IsStageClear ? "자동 Stage Clear" : "수동";
+            return $"Snapshot: {snapshot.DisplayName} ({_selectedSnapshotIndex + 1}/{count})\n[{kindLabel}] {snapshot.CreatedAt}";
         }
 
         /// <summary>

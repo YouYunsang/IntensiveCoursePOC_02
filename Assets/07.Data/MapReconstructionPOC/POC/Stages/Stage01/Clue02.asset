@@ -13,8 +13,7 @@ MonoBehaviour:
   m_Name: Clue02
   m_EditorClassIdentifier: Assembly-CSharp::MapReconstruction.Poc.ClueDefinitionSO
   _id: s1_c2
-  _displayText: "\uC6B0\uB9AC \uC9D1\uC740 \uADF8 \uB3C4\uB85C \uBC14\uB85C \uC11C\uCABD\uC5D0
-    \uBD99\uC5B4 \uC788\uC5C8\uC5B4\uC694."
+  _displayText: "\uc6b0\ub9ac \uc9d1\uc740 \uadf8 \uae38 \ubc14\ub85c \uc11c\ucabd\uc5d0 \ubd99\uc5b4 \uc788\uc5c8\uc5b4\uc694. \uc544\uce68\ub9c8\ub2e4 \ubb38\uc744 \uc5f4\uba74 \uae38\uc774 \uc624\ub978\ucabd\uc5d0 \ubcf4\uc600\uc8e0."
   _speaker: "\uC8FC\uBBFC \uD55C\uB098"
   _source: "\uC99D\uC5B8"
   _relatedSolutionIds:

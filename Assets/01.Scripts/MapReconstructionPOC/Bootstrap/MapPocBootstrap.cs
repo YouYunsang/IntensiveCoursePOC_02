@@ -97,6 +97,7 @@ namespace MapReconstruction.Poc
             MapValidationService validationService = new MapValidationService(repository, null);
             MapSnapshotService snapshotService = new MapSnapshotService(_settings.MaxSnapshotCount);
             MapTimeService timeService = new MapTimeService(eventHub);
+            MapStageProgressService stageProgressService = new MapStageProgressService(_stageCatalog.Count);
             MapStageService stageService = new MapStageService(
                 _stageCatalog,
                 gridModel,
@@ -104,7 +105,8 @@ namespace MapReconstruction.Poc
                 editService,
                 validationService,
                 timeService,
-                eventHub);
+                eventHub,
+                stageProgressService);
 
             if (!stageService.Initialize())
             {
@@ -112,6 +114,13 @@ namespace MapReconstruction.Poc
                 enabled = false;
                 return;
             }
+
+            MapStageCompletionService stageCompletionService = new MapStageCompletionService(
+                gridModel,
+                repository,
+                snapshotService,
+                timeService,
+                stageService);
 
             _viewModel = new MapPocViewModel(
                 gridModel,
@@ -122,6 +131,7 @@ namespace MapReconstruction.Poc
                 snapshotService,
                 timeService,
                 stageService,
+                stageCompletionService,
                 eventHub);
 
             Transform worldRoot = CreateWorldRoot();

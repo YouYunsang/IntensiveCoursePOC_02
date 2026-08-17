@@ -13,10 +13,9 @@ MonoBehaviour:
   m_Name: Clue05
   m_EditorClassIdentifier: Assembly-CSharp::MapReconstruction.Poc.ClueDefinitionSO
   _id: s1_c5
-  _displayText: "\uC138 \uC694\uC18C\uB294 \uBAA8\uB450 \uC9C0\uB3C4 \uC911\uC559\uACFC
-    \uAC19\uC740 \uAC00\uB85C\uC904 \uC704\uC5D0 \uC788\uC5C8\uB2E4."
-  _speaker: "\uBCF5\uC6D0\uAC00\uC758 \uBA54\uBAA8"
-  _source: "\uCD94\uB860 \uBA54\uBAA8"
+  _displayText: "\ucc22\uc5b4\uc9c4 \uce21\ub7c9\ub3c4\uc5d0\ub294 \uc9d1, \ub3c4\ub85c, \ubb3c\uc6c5\ub369\uc774 \ud45c\uc2dc\uac00 \ud558\ub098\uc758 \uac00\ub85c \ub208\uae08 \uc704\uc5d0 \ub098\ub780\ud788 \ub0a8\uc544 \uc788\ub2e4."
+  _speaker: "\uce21\ub7c9\ub3c4 \ub4b7\uba74 \uba54\ubaa8"
+  _source: "\ud604\uc7a5 \uae30\ub85d"
   _relatedSolutionIds:
   - s1_house
   - s1_road
