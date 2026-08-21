@@ -93,7 +93,16 @@ namespace MapReconstruction.Poc
             MapGridModel gridModel = new MapGridModel(_settings);
             MapPlacementRepository repository = new MapPlacementRepository(gridModel, _placeableCatalog);
             MapCommandHistory commandHistory = new MapCommandHistory();
-            MapEditService editService = new MapEditService(gridModel, repository, _placeableCatalog, commandHistory, eventHub);
+            MapStageBaselineService baselineService = new MapStageBaselineService();
+            MapStageFlowService flowService = new MapStageFlowService();
+            flowService.ResetSession();
+            MapEditService editService = new MapEditService(
+                gridModel,
+                repository,
+                _placeableCatalog,
+                commandHistory,
+                eventHub,
+                baselineService);
             MapValidationService validationService = new MapValidationService(repository, null);
             MapSnapshotService snapshotService = new MapSnapshotService(_settings.MaxSnapshotCount);
             MapTimeService timeService = new MapTimeService(eventHub);
@@ -106,7 +115,8 @@ namespace MapReconstruction.Poc
                 validationService,
                 timeService,
                 eventHub,
-                stageProgressService);
+                stageProgressService,
+                baselineService);
 
             if (!stageService.Initialize())
             {
@@ -120,7 +130,9 @@ namespace MapReconstruction.Poc
                 repository,
                 snapshotService,
                 timeService,
-                stageService);
+                stageService,
+                baselineService,
+                flowService);
 
             _viewModel = new MapPocViewModel(
                 gridModel,
@@ -132,6 +144,8 @@ namespace MapReconstruction.Poc
                 timeService,
                 stageService,
                 stageCompletionService,
+                baselineService,
+                flowService,
                 eventHub);
 
             Transform worldRoot = CreateWorldRoot();

@@ -252,6 +252,44 @@ namespace MapReconstruction.Poc
 
 
     /// <summary>
+    /// 플레이어가 현재 Stage에서 확장한 외곽 Grid Cell 하나를 제거하는 Undo/Redo 명령입니다.
+    /// </summary>
+    public sealed class RemoveMapGridCellCommand : IMapEditCommand
+    {
+        private readonly MapGridModel _gridModel;
+        private readonly Vector2Int _targetCoordinate;
+
+        public string Description => "Grid Cell 제거";
+        public MapEditChangeKind ChangeKind => MapEditChangeKind.Grid;
+
+        /// <summary>
+        /// 제거할 외곽 Cell 좌표를 보관합니다.
+        /// </summary>
+        public RemoveMapGridCellCommand(MapGridModel gridModel, Vector2Int targetCoordinate)
+        {
+            _gridModel = gridModel;
+            _targetCoordinate = targetCoordinate;
+        }
+
+        /// <summary>
+        /// 연결성을 유지할 수 있는 외곽 Cell만 제거합니다.
+        /// </summary>
+        public bool Execute()
+        {
+            return _gridModel.TryRemoveEdgeCell(_targetCoordinate);
+        }
+
+        /// <summary>
+        /// 제거했던 Cell을 다시 활성화합니다.
+        /// </summary>
+        public void Undo()
+        {
+            _gridModel.TryAddAdjacentCell(_targetCoordinate);
+        }
+    }
+
+
+    /// <summary>
     /// 이동 대상과 하나 이상의 충돌 배치물을 함께 이동시키는 원자적 Undo/Redo 명령입니다.
     /// </summary>
     public sealed class MoveWithDisplacementsMapCommand : IMapEditCommand

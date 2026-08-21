@@ -146,6 +146,42 @@ namespace MapReconstruction.Poc
             return true;
         }
 
+
+        /// <summary>
+        /// 활성 Cell이 외곽에 있고 제거 후에도 Grid가 하나로 연결되는지 검사합니다.
+        /// </summary>
+        public bool CanRemoveEdgeCell(Vector2Int coordinate)
+        {
+            if (_activeCells.Count <= 1 || !_activeCellSet.Contains(coordinate) || !IsEdgeCell(coordinate))
+                return false;
+
+            Vector2Int start = Vector2Int.zero;
+            bool foundStart = false;
+
+            for (int i = 0; i < _activeCells.Count; i++)
+            {
+                if (_activeCells[i] == coordinate)
+                    continue;
+
+                start = _activeCells[i];
+                foundStart = true;
+                break;
+            }
+
+            return foundStart && IsConnectedWithoutCell(start, coordinate);
+        }
+
+        /// <summary>
+        /// 사용자가 제거 가능한 외곽 Cell 하나를 비활성화합니다.
+        /// </summary>
+        public bool TryRemoveEdgeCell(Vector2Int coordinate)
+        {
+            if (!CanRemoveEdgeCell(coordinate))
+                return false;
+
+            return TryRemoveCell(coordinate);
+        }
+
         /// <summary>
         /// Undo 전용으로 방금 추가한 활성 Cell 하나를 제거합니다.
         /// </summary>
@@ -233,6 +269,53 @@ namespace MapReconstruction.Poc
             }
 
             _bounds = new MapGridBounds(minX, maxX, minY, maxY);
+        }
+
+
+        /// <summary>
+        /// 네 방향 중 하나 이상이 비활성 상태인 실제 외곽 Cell인지 확인합니다.
+        /// </summary>
+        private bool IsEdgeCell(Vector2Int coordinate)
+        {
+            for (int i = 0; i < CARDINAL_OFFSETS.Length; i++)
+            {
+                if (!_activeCellSet.Contains(coordinate + CARDINAL_OFFSETS[i]))
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 특정 Cell 하나를 제외하고 나머지 활성 Grid가 모두 연결되는지 Flood Fill로 확인합니다.
+        /// </summary>
+        private bool IsConnectedWithoutCell(Vector2Int start, Vector2Int excludedCoordinate)
+        {
+            Queue<Vector2Int> queue = new Queue<Vector2Int>();
+            HashSet<Vector2Int> visited = new HashSet<Vector2Int>();
+            queue.Enqueue(start);
+            visited.Add(start);
+
+            while (queue.Count > 0)
+            {
+                Vector2Int current = queue.Dequeue();
+
+                for (int i = 0; i < CARDINAL_OFFSETS.Length; i++)
+                {
+                    Vector2Int neighbor = current + CARDINAL_OFFSETS[i];
+
+                    if (neighbor == excludedCoordinate
+                        || !_activeCellSet.Contains(neighbor)
+                        || !visited.Add(neighbor))
+                    {
+                        continue;
+                    }
+
+                    queue.Enqueue(neighbor);
+                }
+            }
+
+            return visited.Count == _activeCells.Count - 1;
         }
 
         /// <summary>

@@ -13,23 +13,47 @@ MonoBehaviour:
   m_Name: Solution_Stage03
   m_EditorClassIdentifier: Assembly-CSharp::MapReconstruction.Poc.MapSolutionSO
   _entries:
-  - _solutionId: s3_hall
-    _definition: {fileID: 11400000, guid: 88f8b289cb5614d4c8347f189af6fc57, type: 2}
-    _anchorCoordinate: {x: -1, y: 1}
-    _rotationQuarterTurns: 0
-  - _solutionId: s3_road_c
+  - _solutionId: core_hana_house
+    _definition: {fileID: 11400000, guid: 8a28ff7b3f4360549898c7473d7360af, type: 2}
+    _anchorCoordinate: {x: -1, y: 0}
+    _rotationQuarterTurns: 1
+  - _solutionId: core_center_road
     _definition: {fileID: 11400000, guid: bb1e6d5433d9a6e4e9fa2da2ad1185f9, type: 2}
     _anchorCoordinate: {x: 0, y: 0}
-    _rotationQuarterTurns: 1
-  - _solutionId: s3_road_e
-    _definition: {fileID: 11400000, guid: bb1e6d5433d9a6e4e9fa2da2ad1185f9, type: 2}
-    _anchorCoordinate: {x: 1, y: 0}
-    _rotationQuarterTurns: 1
-  - _solutionId: s3_house
-    _definition: {fileID: 11400000, guid: 8a28ff7b3f4360549898c7473d7360af, type: 2}
-    _anchorCoordinate: {x: 2, y: 0}
-    _rotationQuarterTurns: 3
-  - _solutionId: s3_water
+    _rotationQuarterTurns: 0
+  - _solutionId: core_old_well
     _definition: {fileID: 11400000, guid: 4f2eee6db611e0e498b35a0ee49d0f92, type: 2}
+    _anchorCoordinate: {x: 1, y: 0}
+    _rotationQuarterTurns: 0
+  - _solutionId: north_marta_house
+    _definition: {fileID: 11400000, guid: 8a28ff7b3f4360549898c7473d7360af, type: 2}
+    _anchorCoordinate: {x: -1, y: 1}
+    _rotationQuarterTurns: 2
+  - _solutionId: north_road
+    _definition: {fileID: 11400000, guid: bb1e6d5433d9a6e4e9fa2da2ad1185f9, type: 2}
+    _anchorCoordinate: {x: 0, y: 1}
+    _rotationQuarterTurns: 0
+  - _solutionId: north_town_hall
+    _definition: {fileID: 11400000, guid: 88f8b289cb5614d4c8347f189af6fc57, type: 2}
+    _anchorCoordinate: {x: 1, y: 2}
+    _rotationQuarterTurns: 2
+  - _solutionId: east_turn_road
+    _definition: {fileID: 11400000, guid: bb1e6d5433d9a6e4e9fa2da2ad1185f9, type: 2}
+    _anchorCoordinate: {x: 0, y: -1}
+    _rotationQuarterTurns: 1
+  - _solutionId: east_road_1
+    _definition: {fileID: 11400000, guid: bb1e6d5433d9a6e4e9fa2da2ad1185f9, type: 2}
+    _anchorCoordinate: {x: 1, y: -1}
+    _rotationQuarterTurns: 1
+  - _solutionId: east_road_2
+    _definition: {fileID: 11400000, guid: bb1e6d5433d9a6e4e9fa2da2ad1185f9, type: 2}
     _anchorCoordinate: {x: 2, y: -1}
+    _rotationQuarterTurns: 1
+  - _solutionId: east_fisher_house
+    _definition: {fileID: 11400000, guid: 8a28ff7b3f4360549898c7473d7360af, type: 2}
+    _anchorCoordinate: {x: 3, y: -1}
+    _rotationQuarterTurns: 3
+  - _solutionId: east_water
+    _definition: {fileID: 11400000, guid: 4f2eee6db611e0e498b35a0ee49d0f92, type: 2}
+    _anchorCoordinate: {x: 3, y: 0}
     _rotationQuarterTurns: 0

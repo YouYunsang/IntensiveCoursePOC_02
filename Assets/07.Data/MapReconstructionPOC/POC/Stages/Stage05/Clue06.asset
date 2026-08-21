@@ -13,9 +13,9 @@ MonoBehaviour:
   m_Name: Clue06
   m_EditorClassIdentifier: Assembly-CSharp::MapReconstruction.Poc.ClueDefinitionSO
   _id: s5_c6
-  _displayText: "\ud68c\uad00\uc740 \uc9d1\uc758 \ub3d9\ucabd\uc5d0 \uc788\uc5c8\uc5b4\uc694. \uadf8\uac74 \ud655\uc2e4\ud569\ub2c8\ub2e4. \ud574 \uc9c8 \ubb34\ub835\uc5d0\ub3c4 \ub450 \uac74\ubb3c \uc704\uce58\ub294 \uadf8\ub300\ub85c\uc600\uc5b4\uc694."
+  _displayText: "\ud68c\uad00\uc740 \uacbd\ube44\uc6d0 \uc9d1 \ub3d9\ucabd\uc5d0 \uc788\uc5c8\uc5b4\uc694. \ud574 \uc9c8 \ubb34\ub835\uc5d0\ub3c4 \uadf8 \uc704\uce58\ub294 \ubd84\uba85\ud588\uc2b5\ub2c8\ub2e4."
   _speaker: "\ubaa9\uaca9\uc790 \ube48\uc13c\ud2b8"
   _source: "\uc99d\uc5b8"
   _relatedSolutionIds:
-  - s5_hall
-  - s5_house
+  - north_town_hall
+  - final_watch_house

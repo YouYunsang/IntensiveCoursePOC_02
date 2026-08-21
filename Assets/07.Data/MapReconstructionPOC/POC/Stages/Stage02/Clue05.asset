@@ -13,8 +13,9 @@ MonoBehaviour:
   m_Name: Clue05
   m_EditorClassIdentifier: Assembly-CSharp::MapReconstruction.Poc.ClueDefinitionSO
   _id: s2_c5
-  _displayText: "\uc544\ub2c8\uc5d0\uc694. \ubb3c\uc740 \uae38 \ubd81\ucabd\uc5d0 \uc788\uc5c8\uc5b4\uc694. \ud68c\uad00 \uac00\uae4c\uc774\uc5d0 \uc788\uc5c8\ub358 \uac78 \ubd84\uba85\ud788 \uae30\uc5b5\ud569\ub2c8\ub2e4."
-  _speaker: "\uC8FC\uBBFC \uB85C\uC6F0"
-  _source: "\uC99D\uC5B8"
+  _displayText: "\ud68c\uad00\uc740 \uae38 \uc11c\ucabd\uc5d0 \uc788\uc5c8\ub358 \uac83 \uac19\uc544\uc694. \ub9c8\ub974\ud0c0 \uc528 \uc9d1 \ub108\uba38\uc600\ub2e4\uace0 \uae30\uc5b5\ud569\ub2c8\ub2e4."
+  _speaker: "\ub178\uc778 \ub85c\uc6f0"
+  _source: "\uc99d\uc5b8"
   _relatedSolutionIds:
-  - s2_water
+  - north_town_hall
+  - north_marta_house

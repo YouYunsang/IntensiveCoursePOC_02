@@ -176,6 +176,10 @@ namespace MapReconstruction.Poc
             private const float MARKER_WIDTH_RATIO = 0.16f;
             private const float MARKER_LENGTH_RATIO = 0.35f;
             private const float MARKER_FORWARD_OFFSET_RATIO = 0.27f;
+            private const float DOOR_WIDTH_RATIO = 0.24f;
+            private const float DOOR_HEIGHT_RATIO = 0.52f;
+            private const float DOOR_DEPTH_RATIO = 0.045f;
+            private const float DOOR_FACE_CLEARANCE_RATIO = 0.008f;
 
             private readonly MapPocSettingsSO _settings;
             private readonly Material _sharedMaterial;
@@ -369,12 +373,14 @@ namespace MapReconstruction.Poc
             }
 
             /// <summary>
-            /// 1x1 건물도 회전 방향을 시각적으로 알 수 있도록 Anchor 위에 얇은 마커를 생성합니다.
+            /// 건물은 외벽 출입구를, 기타 회전 가능 배치물은 방향 마커를 생성합니다.
             /// </summary>
             private void CreateDirectionMarker(MapPlacementRecord placement, MapPlaceableDefinitionSO definition)
             {
                 GameObject marker = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                marker.name = "Direction Marker";
+                marker.name = definition.Category == MapPlaceableCategory.Building
+                    ? "Door Marker"
+                    : "Direction Marker";
                 marker.transform.SetParent(_root.transform, false);
                 ApplyDirectionMarkerTransform(marker.transform, placement, definition);
 
@@ -418,10 +424,16 @@ namespace MapReconstruction.Poc
             }
 
             /// <summary>
-            /// Anchor 방향 마커를 현재 회전 방위와 건물 높이에 맞춰 갱신합니다.
+            /// 건물은 외벽 출입구로, 기타 배치물은 기존 방향 마커 방식으로 Pose를 갱신합니다.
             /// </summary>
             private void ApplyDirectionMarkerTransform(Transform markerTransform, MapPlacementRecord placement, MapPlaceableDefinitionSO definition)
             {
+                if (definition.Category == MapPlaceableCategory.Building)
+                {
+                    ApplyBuildingDoorTransform(markerTransform, placement, definition);
+                    return;
+                }
+
                 float cellSize = _settings.CellSize;
                 float visualHeight = ResolveVisualHeight(definition, cellSize);
                 Vector2Int direction2D = MapFootprintUtility.DirectionToVector(
@@ -436,6 +448,65 @@ namespace MapReconstruction.Poc
                     cellSize * MARKER_WIDTH_RATIO,
                     cellSize * MARKER_HEIGHT_RATIO,
                     cellSize * MARKER_LENGTH_RATIO);
+            }
+
+            /// <summary>
+            /// 건물의 진행 방향을 따라 Footprint 외곽 셀을 찾고 해당 외벽에 수직 출입구 Primitive를 배치합니다.
+            /// </summary>
+            private void ApplyBuildingDoorTransform(
+                Transform doorTransform,
+                MapPlacementRecord placement,
+                MapPlaceableDefinitionSO definition)
+            {
+                float cellSize = _settings.CellSize;
+                float visualHeight = ResolveVisualHeight(definition, cellSize);
+                float horizontalSize = cellSize * (1f - CELL_GAP_RATIO);
+                float doorWidth = cellSize * DOOR_WIDTH_RATIO;
+                float doorHeight = Mathf.Min(cellSize * DOOR_HEIGHT_RATIO, visualHeight * 0.72f);
+                float doorDepth = cellSize * DOOR_DEPTH_RATIO;
+                Vector2Int direction2D = MapFootprintUtility.DirectionToVector(
+                    MapFootprintUtility.RotationToDirection(placement.RotationQuarterTurns));
+                Vector2Int doorCell = ResolveDoorBoundaryCell(placement.AnchorCoordinate, direction2D);
+                Vector3 direction = new Vector3(direction2D.x, 0f, direction2D.y);
+                float faceOffset = horizontalSize * 0.5f
+                    + doorDepth * 0.5f
+                    + cellSize * DOOR_FACE_CLEARANCE_RATIO;
+                Vector3 doorPosition = GridToWorld(doorCell) + direction * faceOffset;
+                doorPosition.y = GROUND_CLEARANCE + doorHeight * 0.5f;
+
+                doorTransform.localPosition = doorPosition;
+                doorTransform.localRotation = Quaternion.Euler(
+                    0f,
+                    MapFootprintUtility.NormalizeRotation(placement.RotationQuarterTurns) * QUARTER_TURN_DEGREES,
+                    0f);
+                doorTransform.localScale = new Vector3(doorWidth, doorHeight, doorDepth);
+            }
+
+            /// <summary>
+            /// Anchor에서 건물이 바라보는 방향으로 이동하며 같은 건물 셀이 끝나는 가장 바깥 셀을 반환합니다.
+            /// </summary>
+            private Vector2Int ResolveDoorBoundaryCell(Vector2Int anchorCoordinate, Vector2Int direction)
+            {
+                Vector2Int current = anchorCoordinate;
+
+                while (ContainsCoordinate(_coordinateBuffer, current + direction))
+                    current += direction;
+
+                return current;
+            }
+
+            /// <summary>
+            /// 현재 회전된 Footprint 좌표 버퍼에 지정 좌표가 포함되어 있는지 검사합니다.
+            /// </summary>
+            private static bool ContainsCoordinate(IReadOnlyList<Vector2Int> coordinates, Vector2Int target)
+            {
+                for (int i = 0; i < coordinates.Count; i++)
+                {
+                    if (coordinates[i] == target)
+                        return true;
+                }
+
+                return false;
             }
 
             /// <summary>

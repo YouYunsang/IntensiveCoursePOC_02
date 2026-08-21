@@ -15,6 +15,7 @@ namespace MapReconstruction.Poc
         public event Action<MapDragPresentationState> DragPresentationChanged;
         public event Action<MapStageDefinitionSO> StageChanged;
         public event Action CameraResetRequested;
+        public event Action<bool> MapInputLockChanged;
 
         /// <summary>
         /// 활성 Grid Cell 집합이 변경되었음을 알립니다.
@@ -55,5 +56,10 @@ namespace MapReconstruction.Poc
         /// 카메라 위치, 회전, Zoom 초기화를 요청합니다.
         /// </summary>
         public void RaiseCameraResetRequested() => CameraResetRequested?.Invoke();
+
+        /// <summary>
+        /// Stage Clear Modal처럼 카메라와 월드 입력을 잠가야 할 때 입력 잠금 상태를 전달합니다.
+        /// </summary>
+        public void RaiseMapInputLockChanged(bool isLocked) => MapInputLockChanged?.Invoke(isLocked);
     }
 }

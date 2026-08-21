@@ -5,7 +5,7 @@ using UnityEngine;
 namespace MapReconstruction.Poc
 {
     /// <summary>
-    /// POC의 절대 정답 지도 배치를 저장합니다.
+    /// 현재 Stage까지 확정되어야 하는 모든 배치를 포함한 누적 절대 정답 지도를 저장합니다.
     /// </summary>
     [CreateAssetMenu(menuName = "Map Reconstruction POC/Map Solution", fileName = "MapSolution")]
     public sealed class MapSolutionSO : ScriptableObject

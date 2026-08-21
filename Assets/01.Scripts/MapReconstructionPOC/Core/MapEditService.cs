@@ -13,6 +13,7 @@ namespace MapReconstruction.Poc
         private readonly MapPlaceableCatalogSO _catalog;
         private readonly MapCommandHistory _history;
         private readonly MapEventHub _eventHub;
+        private readonly MapStageBaselineService _baselineService;
         private readonly List<string> _blockingIds = new List<string>(8);
         private readonly List<Vector2Int> _blockedCoordinates = new List<Vector2Int>(16);
         private readonly List<Vector2Int> _targetCoordinates = new List<Vector2Int>(16);
@@ -26,6 +27,15 @@ namespace MapReconstruction.Poc
         public bool CanRedo => _history.CanRedo;
 
         /// <summary>
+        /// 이전 Stage 클리어 지도에 포함된 확정 배치인지 검사합니다.
+        /// </summary>
+        public bool IsPlacementLocked(string instanceId)
+        {
+            return _repository.TryGetById(instanceId, out MapPlacementRecord placement)
+                && _baselineService.IsPlacementLocked(placement);
+        }
+
+        /// <summary>
         /// Grid, 저장소, 카탈로그, History, 이벤트 허브를 주입받습니다.
         /// </summary>
         public MapEditService(
@@ -33,13 +43,15 @@ namespace MapReconstruction.Poc
             MapPlacementRepository repository,
             MapPlaceableCatalogSO catalog,
             MapCommandHistory history,
-            MapEventHub eventHub)
+            MapEventHub eventHub,
+            MapStageBaselineService baselineService)
         {
             _gridModel = gridModel;
             _repository = repository;
             _catalog = catalog;
             _history = history;
             _eventHub = eventHub;
+            _baselineService = baselineService;
         }
 
         /// <summary>
@@ -72,6 +84,7 @@ namespace MapReconstruction.Poc
         public bool CanMoveWithDisplacement(string instanceId, Vector2Int targetAnchor, int targetRotation)
         {
             if (!_repository.TryGetById(instanceId, out MapPlacementRecord movingPlacement)
+                || _baselineService.IsPlacementLocked(movingPlacement)
                 || !PrepareTargetCoordinates(movingPlacement, targetAnchor, targetRotation))
                 return false;
 
@@ -92,6 +105,7 @@ namespace MapReconstruction.Poc
         public bool TryMoveWithDisplacement(string instanceId, Vector2Int targetAnchor, int targetRotation)
         {
             if (!_repository.TryGetById(instanceId, out MapPlacementRecord movingPlacement)
+                || _baselineService.IsPlacementLocked(movingPlacement)
                 || !PrepareTargetCoordinates(movingPlacement, targetAnchor, targetRotation))
                 return false;
 
@@ -151,7 +165,8 @@ namespace MapReconstruction.Poc
         /// </summary>
         public bool TryRemove(string instanceId)
         {
-            if (!_repository.TryGetById(instanceId, out MapPlacementRecord placement))
+            if (!_repository.TryGetById(instanceId, out MapPlacementRecord placement)
+                || _baselineService.IsPlacementLocked(placement))
                 return false;
 
             RemoveMapCommand command = new RemoveMapCommand(_repository, placement);
@@ -169,6 +184,28 @@ namespace MapReconstruction.Poc
         public bool TryExpandGrid(Vector2Int targetCoordinate)
         {
             ExpandMapGridCommand command = new ExpandMapGridCommand(_gridModel, targetCoordinate);
+            bool succeeded = _history.TryExecute(command);
+
+            if (succeeded)
+                _eventHub.RaiseGridChanged();
+
+            return succeeded;
+        }
+
+        /// <summary>
+        /// 현재 Stage에서 추가한 비어 있는 외곽 Cell만 제거하고 History에 기록합니다.
+        /// 이전 Stage 확정 Cell, 점유 Cell, 연결을 끊는 Cell은 제거하지 않습니다.
+        /// </summary>
+        public bool TryRemoveGridCell(Vector2Int coordinate)
+        {
+            if (_baselineService.IsCellLocked(coordinate)
+                || _repository.TryGetAt(coordinate, out _)
+                || !_gridModel.CanRemoveEdgeCell(coordinate))
+            {
+                return false;
+            }
+
+            RemoveMapGridCellCommand command = new RemoveMapGridCellCommand(_gridModel, coordinate);
             bool succeeded = _history.TryExecute(command);
 
             if (succeeded)
@@ -276,6 +313,7 @@ namespace MapReconstruction.Poc
             for (int i = 0; i < _blockingIds.Count; i++)
             {
                 if (!_repository.TryGetById(_blockingIds[i], out MapPlacementRecord displacedPlacement)
+                    || _baselineService.IsPlacementLocked(displacedPlacement)
                     || !TryFindDisplacementAnchor(displacedPlacement, out Vector2Int displacedAnchor))
                 {
                     displacedPlacements = _displacedPlacements;

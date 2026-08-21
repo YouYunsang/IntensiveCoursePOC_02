@@ -25,37 +25,6 @@ namespace MapReconstruction.Poc
     }
 
     /// <summary>
-    /// UI에 표시되는 자연어 단서와 검증 하이라이트 상태입니다.
-    /// </summary>
-    public sealed class MapClueViewData
-    {
-        public string Id { get; }
-        public string DisplayText { get; }
-        public string Speaker { get; }
-        public string Source { get; }
-        public bool IsHighlighted { get; private set; }
-
-        /// <summary>
-        /// 단서 UI에 필요한 표시 데이터만 복사합니다.
-        /// </summary>
-        public MapClueViewData(string id, string displayText, string speaker, string source)
-        {
-            Id = id;
-            DisplayText = displayText;
-            Speaker = speaker;
-            Source = source;
-        }
-
-        /// <summary>
-        /// 누락된 정답과 연결된 단서인지에 따라 UI 강조 상태를 변경합니다.
-        /// </summary>
-        public void SetHighlighted(bool highlighted)
-        {
-            IsHighlighted = highlighted;
-        }
-    }
-
-    /// <summary>
     /// 지도 Domain과 Runtime UI/마우스 상호작용 사이를 중재하는 MV ViewModel입니다.
     /// </summary>
     public sealed class MapPocViewModel : IDisposable
@@ -69,11 +38,11 @@ namespace MapReconstruction.Poc
         private readonly MapTimeService _timeService;
         private readonly MapStageService _stageService;
         private readonly MapStageCompletionService _stageCompletionService;
+        private readonly MapStageBaselineService _baselineService;
+        private readonly MapStageFlowService _flowService;
         private readonly MapEventHub _eventHub;
+        private readonly MapClueJournalViewModel _clueJournal;
         private readonly List<MapPlaceableOptionViewData> _placeableOptions = new List<MapPlaceableOptionViewData>();
-        private readonly List<ClueDefinitionSO> _clueDefinitions = new List<ClueDefinitionSO>();
-        private readonly List<MapClueViewData> _clueViews = new List<MapClueViewData>();
-        private readonly HashSet<string> _missingSolutionIdSet = new HashSet<string>();
         private readonly List<string> _blockingIds = new List<string>(4);
         private readonly List<Vector2Int> _previewCells = new List<Vector2Int>(16);
         private readonly List<Vector2Int> _blockedCells = new List<Vector2Int>(16);
@@ -89,16 +58,29 @@ namespace MapReconstruction.Poc
         public event Action StateChanged;
 
         public IReadOnlyList<MapPlaceableOptionViewData> PlaceableOptions => _placeableOptions;
-        public IReadOnlyList<MapClueViewData> Clues => _clueViews;
+        public IReadOnlyList<MapClueJournalEntryViewData> CluePageEntries => _clueJournal.PageEntries;
+        public int CluePageRevision => _clueJournal.Revision;
+        public int CluePageStageNumber => _clueJournal.PageStageNumber;
+        public string CluePageTitle => _clueJournal.PageTitle;
+        public string CluePageStateLabel => _clueJournal.PageStateLabel;
+        public bool CanSelectPreviousCluePage => _clueJournal.CanSelectPreviousPage;
+        public bool CanSelectNextCluePage => _clueJournal.CanSelectNextPage;
         public float TimeOfDay => _timeService.TimeOfDay;
         public string StatusMessage => _statusMessage;
-        public bool CanUndo => _editService.CanUndo;
-        public bool CanRedo => _editService.CanRedo;
+        public bool CanUndo => CanEditMap && _editService.CanUndo;
+        public bool CanRedo => CanEditMap && _editService.CanRedo;
         public bool IsHoldingObject => !string.IsNullOrWhiteSpace(_heldDefinitionId);
         public bool HasSelectedPlacement => !string.IsNullOrWhiteSpace(_selectedPlacementId);
         public int SnapshotCount => _snapshotService.Snapshots.Count;
-        public bool CanSaveSnapshot => _snapshotService.HasCapacity;
-        public bool CanDeleteSelectedSnapshot => _snapshotService.CanDelete(_selectedSnapshotIndex);
+        public bool CanSaveSnapshot => CanEditMap && _snapshotService.HasCapacity;
+        public bool CanDeleteSelectedSnapshot => CanEditMap && _snapshotService.CanDelete(_selectedSnapshotIndex);
+        public bool CanLoadSelectedSnapshot => CanEditMap && _snapshotService.CanLoadForStage(_selectedSnapshotIndex, _stageService.CurrentStage?.Id);
+        public bool CanEditMap => _flowService.CanEditMap;
+        public bool IsMapInteractionBlocked => !_flowService.CanEditMap;
+        public bool IsStageClearModalVisible => _flowService.IsAwaitingContinue;
+        public string StageClearModalTitle => _stageService.HasNextStage ? "알맞은 지도를 제작했습니다." : "전체 지도 복원이 완료되었습니다.";
+        public string StageClearModalMessage => BuildStageClearModalMessage();
+        public string StageClearActionLabel => _stageService.HasNextStage ? "다음 스테이지로" : "확인";
         public MapGridBounds GridBounds => _gridModel.Bounds;
         public int ActiveGridCellCount => _gridModel.ActiveCellCount;
         public int CurrentStageNumber => _stageService.CurrentStageIndex + 1;
@@ -126,6 +108,8 @@ namespace MapReconstruction.Poc
             MapTimeService timeService,
             MapStageService stageService,
             MapStageCompletionService stageCompletionService,
+            MapStageBaselineService baselineService,
+            MapStageFlowService flowService,
             MapEventHub eventHub)
         {
             _gridModel = gridModel;
@@ -137,10 +121,12 @@ namespace MapReconstruction.Poc
             _timeService = timeService;
             _stageService = stageService;
             _stageCompletionService = stageCompletionService;
+            _baselineService = baselineService;
+            _flowService = flowService;
             _eventHub = eventHub;
 
             BuildPlaceableOptions();
-            RebuildCluesForCurrentStage();
+            _clueJournal = new MapClueJournalViewModel(_stageService);
 
             if (_snapshotService.Snapshots.Count > 0)
                 _selectedSnapshotIndex = 0;
@@ -169,7 +155,7 @@ namespace MapReconstruction.Poc
         /// </summary>
         public void BeginNewPlacementDrag(string definitionId)
         {
-            if (!_catalog.TryGetDefinition(definitionId, out _))
+            if (!CanEditMap || !_catalog.TryGetDefinition(definitionId, out _))
                 return;
 
             EndHeldDragVisual();
@@ -182,14 +168,22 @@ namespace MapReconstruction.Poc
             PublishHeldPreview(false, Vector2Int.zero);
             NotifyStateChanged();
         }
-
         /// <summary>
-        /// 배치된 오브젝트가 있는 셀을 좌클릭하면 해당 Instance를 그대로 들어 이동 드래그를 시작합니다.
+        /// 현재 Stage에서 편집 가능한 기존 배치물만 좌클릭 드래그로 들 수 있습니다.
+        /// 이전 Stage에서 확정된 배치는 이동할 수 없습니다.
         /// </summary>
         public bool TryBeginExistingPlacementDrag(Vector2Int coordinate)
         {
-            if (!_repository.TryGetAt(coordinate, out MapPlacementRecord placement))
+            if (!CanEditMap || !_repository.TryGetAt(coordinate, out MapPlacementRecord placement))
                 return false;
+
+            if (_editService.IsPlacementLocked(placement.InstanceId))
+            {
+                _statusMessage = $"{GetDefinitionDisplayName(placement.DefinitionId)}은 이전 Stage에서 확정된 지도 요소라 수정할 수 없습니다.";
+                SetSelectedPlacement(placement.InstanceId);
+                NotifyStateChanged();
+                return false;
+            }
 
             EndHeldDragVisual();
             _heldDefinitionId = placement.DefinitionId;
@@ -202,7 +196,6 @@ namespace MapReconstruction.Poc
             NotifyStateChanged();
             return true;
         }
-
         /// <summary>
         /// 드래그 중 현재 포인터 아래 Anchor를 갱신하고 예상 Footprint/충돌 하이라이트를 계산합니다.
         /// </summary>
@@ -315,12 +308,19 @@ namespace MapReconstruction.Poc
         }
 
         /// <summary>
-        /// 우클릭한 Grid 셀의 기존 배치물을 즉시 삭제합니다.
+        /// 우클릭한 좌표에 배치물이 있으면 현재 Stage 편집 가능 배치만 삭제합니다.
         /// </summary>
         public bool DeletePlacementAt(Vector2Int coordinate)
         {
-            if (IsHoldingObject || !_repository.TryGetAt(coordinate, out MapPlacementRecord placement))
+            if (!CanEditMap || IsHoldingObject || !_repository.TryGetAt(coordinate, out MapPlacementRecord placement))
                 return false;
+
+            if (_editService.IsPlacementLocked(placement.InstanceId))
+            {
+                _statusMessage = $"{GetDefinitionDisplayName(placement.DefinitionId)}은 이전 Stage에서 확정되어 삭제할 수 없습니다.";
+                NotifyStateChanged();
+                return false;
+            }
 
             bool succeeded = _editService.TryRemove(placement.InstanceId);
 
@@ -337,51 +337,102 @@ namespace MapReconstruction.Poc
         }
 
         /// <summary>
+        /// 짧은 우클릭을 배치물 삭제 또는 현재 Stage에서 확장한 빈 외곽 Cell 제거로 해석합니다.
+        /// </summary>
+        public void HandleRightClickAt(Vector2Int coordinate)
+        {
+            if (!CanEditMap || IsHoldingObject)
+                return;
+
+            if (_repository.TryGetAt(coordinate, out _))
+            {
+                DeletePlacementAt(coordinate);
+                return;
+            }
+
+            TryRemoveGridCellAt(coordinate);
+        }
+
+        /// <summary>
+        /// 이전 Stage 기준 Cell이 아닌 비어 있는 가장자리 Cell만 우클릭으로 제거합니다.
+        /// </summary>
+        public bool TryRemoveGridCellAt(Vector2Int coordinate)
+        {
+            if (!CanEditMap || !_gridModel.Contains(coordinate))
+                return false;
+
+            if (_baselineService.IsCellLocked(coordinate))
+            {
+                _statusMessage = $"{coordinate} 셀은 이전 Stage에서 확정된 지도 영역이라 제거할 수 없습니다.";
+                NotifyStateChanged();
+                return false;
+            }
+
+            if (_repository.TryGetAt(coordinate, out _))
+            {
+                _statusMessage = "배치물이 있는 셀은 먼저 오브젝트를 제거해야 축소할 수 있습니다.";
+                NotifyStateChanged();
+                return false;
+            }
+
+            bool succeeded = _editService.TryRemoveGridCell(coordinate);
+            _statusMessage = succeeded
+                ? $"{coordinate} 외곽 셀을 제거했습니다."
+                : "이 셀을 제거하면 지도가 끊어지거나 가장자리 셀이 아니어서 제거할 수 없습니다.";
+            NotifyStateChanged();
+            return succeeded;
+        }
+        /// <summary>
         /// + 마커가 있는 비활성 셀을 클릭하면 해당 좌표 하나만 Grid에 확장합니다.
         /// </summary>
         public bool TryExpandGridAt(Vector2Int coordinate)
         {
-            if (!_gridModel.CanAddAdjacentCell(coordinate))
+            if (!CanEditMap || !_gridModel.CanAddAdjacentCell(coordinate))
                 return false;
 
             bool succeeded = _editService.TryExpandGrid(coordinate);
 
             if (succeeded)
             {
-                _statusMessage = $"{coordinate} 셀을 확장했습니다.";
+                _statusMessage = $"{coordinate} 셀을 확장했습니다. 현재 Stage에서 추가한 빈 가장자리 셀은 짧은 우클릭으로 제거할 수 있습니다.";
                 NotifyStateChanged();
             }
 
             return succeeded;
         }
-
         /// <summary>
-        /// 빈 활성 Cell 클릭을 선택/정보 표시 용도로 처리합니다.
+        /// 빈 활성 Cell 또는 확정/편집 가능 배치의 상태를 사용자에게 설명합니다.
         /// </summary>
         public void InspectGridAt(Vector2Int coordinate)
         {
-            if (!_gridModel.Contains(coordinate))
+            if (!CanEditMap || !_gridModel.Contains(coordinate))
                 return;
 
             if (_repository.TryGetAt(coordinate, out MapPlacementRecord placement))
             {
                 SetSelectedPlacement(placement.InstanceId);
-                _statusMessage = $"{GetDefinitionDisplayName(placement.DefinitionId)}: 좌클릭 드래그로 이동, 우클릭으로 삭제합니다.";
+                _statusMessage = _editService.IsPlacementLocked(placement.InstanceId)
+                    ? $"{GetDefinitionDisplayName(placement.DefinitionId)}: 이전 Stage에서 확정된 지도 요소입니다."
+                    : $"{GetDefinitionDisplayName(placement.DefinitionId)}: 좌클릭 드래그로 이동, 우클릭으로 삭제합니다.";
             }
             else
             {
                 SetSelectedPlacement(null);
-                _statusMessage = $"빈 셀 {coordinate}. 외곽의 + 표시를 클릭하면 Grid가 확장됩니다.";
+                _statusMessage = _baselineService.IsCellLocked(coordinate)
+                    ? $"빈 셀 {coordinate}. 이전 Stage에서 확정된 지도 영역입니다."
+                    : $"빈 셀 {coordinate}. 외곽 +로 확장하거나 현재 Stage에서 추가한 외곽 셀이라면 우클릭으로 제거할 수 있습니다.";
             }
 
             NotifyStateChanged();
         }
-
         /// <summary>
         /// 가장 최근 지도 편집을 Undo합니다.
         /// </summary>
         public void Undo()
         {
+            if (!CanEditMap)
+                return;
+
             CancelHeldObjectWithoutMessage();
             bool succeeded = _editService.TryUndo();
             _statusMessage = succeeded ? "이전 편집 상태로 되돌렸습니다." : "Undo할 편집이 없습니다.";
@@ -393,6 +444,9 @@ namespace MapReconstruction.Poc
         /// </summary>
         public void Redo()
         {
+            if (!CanEditMap)
+                return;
+
             CancelHeldObjectWithoutMessage();
             bool succeeded = _editService.TryRedo();
             _statusMessage = succeeded ? "편집을 다시 적용했습니다." : "Redo할 편집이 없습니다.";
@@ -423,15 +477,19 @@ namespace MapReconstruction.Poc
         /// </summary>
         public void SetTime(float timeOfDay)
         {
-            _timeService.SetTime(timeOfDay);
+            if (CanEditMap)
+                _timeService.SetTime(timeOfDay);
         }
 
         /// <summary>
-        /// 현재 Stage를 검증하고 성공 시 클리어 Snapshot을 보존한 뒤 다음 Stage로 즉시 자동 이동합니다.
-        /// 검증 이벤트 처리가 모두 끝난 뒤 Stage를 전환하여 이전 Stage 검증 결과가 새 Stage Presentation에 섞이지 않도록 합니다.
+        /// 현재 누적 지도를 검증하고 성공하면 클리어 Snapshot과 확정 기준 지도를 보존한 뒤 Modal을 표시합니다.
+        /// 실제 다음 Stage 이동은 Modal 버튼을 눌렀을 때만 수행합니다.
         /// </summary>
         public void ValidateMap()
         {
+            if (!CanEditMap)
+                return;
+
             CancelHeldObjectWithoutMessage();
             MapValidationResult result = _validationService.Validate();
             _eventHub.RaiseValidationCompleted(result);
@@ -454,42 +512,93 @@ namespace MapReconstruction.Poc
                 return;
             }
 
-            if (completionResult.AllStagesCompleted)
+            _statusMessage = $"{completionResult.CompletedStageName} 복원이 정확합니다. 클리어 지도를 기록했습니다.";
+            _eventHub.RaiseMapInputLockChanged(true);
+            NotifyStateChanged();
+        }
+
+        /// <summary>
+        /// Stage Clear Modal 버튼 입력으로만 다음 Stage를 시작하거나 마지막 Stage의 전체 완료를 확정합니다.
+        /// </summary>
+        public void ContinueAfterStageClear()
+        {
+            if (!_flowService.IsAwaitingContinue)
+                return;
+
+            MapStageCompletionResult result = _stageCompletionService.ContinueAfterClear();
+
+            if (!result.Succeeded)
             {
-                _statusMessage = $"{completionResult.CompletedStageName} 해결 완료. 클리어 지도를 Snapshot으로 보존했습니다. 모든 Stage를 완료했습니다.";
+                _statusMessage = result.ErrorMessage;
                 NotifyStateChanged();
                 return;
             }
 
-            if (completionResult.AdvancedToNextStage)
+            _eventHub.RaiseMapInputLockChanged(false);
+
+            if (result.AllStagesCompleted)
             {
-                _statusMessage = $"{completionResult.CompletedStageName} 해결 완료. 클리어 지도를 Snapshot으로 보존하고 {completionResult.CurrentStageName}로 이동했습니다.";
+                _statusMessage = "수집한 증언과 기록을 모두 대조해 구시가지 전체 지도를 복원했습니다.";
                 NotifyStateChanged();
+                return;
             }
+
+            _statusMessage = $"{result.CurrentStageName} 조사를 시작합니다. 이전에 확정한 지도는 그대로 유지되며 수정할 수 없습니다.";
+            NotifyStateChanged();
+        }
+        /// <summary>
+        /// 단서 Journal을 이미 획득한 이전 Stage 페이지로 이동합니다.
+        /// </summary>
+        public void SelectPreviousCluePage()
+        {
+            if (_clueJournal.TrySelectPreviousPage())
+                NotifyStateChanged();
         }
 
         /// <summary>
-        /// 현재 테스트 스테이지를 처음 Grid와 빈 지도 상태로 다시 시작합니다.
+        /// 단서 Journal을 이미 획득한 다음 Stage 페이지로 이동합니다. 현재 진행 Stage 이후로는 넘어가지 않습니다.
+        /// </summary>
+        public void SelectNextCluePage()
+        {
+            if (_clueJournal.TrySelectNextPage())
+                NotifyStateChanged();
+        }
+
+        /// <summary>
+        /// 현재 Stage에서 추가한 배치와 Grid 확장만 폐기하고 이전 Stage 클리어 당시 누적 지도로 복원합니다.
         /// </summary>
         public void ResetStage()
         {
+            if (!CanEditMap)
+                return;
+
             CancelHeldObjectWithoutMessage();
 
             if (_stageService.ResetCurrentStage())
             {
-                _statusMessage = $"{_stageService.CurrentStage.DisplayName}를 초기화했습니다.";
+                _statusMessage = $"{_stageService.CurrentStage.DisplayName}에서 추가한 변경을 초기화했습니다. 이전까지 확정한 지도는 유지됩니다.";
                 NotifyStateChanged();
             }
         }
-
         /// <summary>
-        /// 현재 Grid, 배치, 시간을 편집 가능한 지도 Snapshot으로 저장합니다.
+        /// 현재 Stage의 Grid, 배치, 시간을 편집 가능한 수동 Snapshot으로 저장합니다.
         /// </summary>
         public void SaveSnapshot()
         {
+            if (!CanEditMap)
+                return;
+
             List<MapPlacementRecord> placements = _repository.CreateSnapshot();
             List<Vector2Int> activeCells = _gridModel.CreateActiveCellSnapshot();
-            bool succeeded = _snapshotService.TryCapture(activeCells, _timeService.TimeOfDay, placements, out MapSnapshotData snapshot);
+            MapStageDefinitionSO stage = _stageService.CurrentStage;
+            MapSnapshotData snapshot = null;
+            bool succeeded = stage != null && _snapshotService.TryCapture(
+                stage.Id,
+                CurrentStageNumber,
+                activeCells,
+                _timeService.TimeOfDay,
+                placements,
+                out snapshot);
 
             if (succeeded)
             {
@@ -503,7 +612,6 @@ namespace MapReconstruction.Poc
 
             NotifyStateChanged();
         }
-
         /// <summary>
         /// Snapshot 선택을 이전 항목으로 순환 이동합니다.
         /// </summary>
@@ -525,15 +633,39 @@ namespace MapReconstruction.Poc
         }
 
         /// <summary>
-        /// 선택된 Snapshot을 Grid와 Placement 데이터로 복원합니다.
+        /// 현재 Stage에서 만든 수동 Snapshot만 복원합니다. Stage Clear 기록과 다른 Stage Snapshot은 비교 기록으로만 유지합니다.
         /// </summary>
         public void LoadSelectedSnapshot()
         {
+            if (!CanEditMap)
+                return;
+
             CancelHeldObjectWithoutMessage();
 
             if (!_snapshotService.TryGetSnapshot(_selectedSnapshotIndex, out MapSnapshotData snapshot))
             {
                 _statusMessage = "불러올 Snapshot이 없습니다.";
+                NotifyStateChanged();
+                return;
+            }
+
+            if (snapshot.IsStageClear)
+            {
+                _statusMessage = "Stage 클리어 Snapshot은 확정 지도 기록이므로 현재 작업 지도로 불러올 수 없습니다.";
+                NotifyStateChanged();
+                return;
+            }
+
+            if (!_snapshotService.CanLoadForStage(_selectedSnapshotIndex, _stageService.CurrentStage?.Id))
+            {
+                _statusMessage = "다른 Stage에서 만든 수동 Snapshot은 현재 누적 진행과 충돌할 수 있어 불러올 수 없습니다.";
+                NotifyStateChanged();
+                return;
+            }
+
+            if (!_baselineService.ContainsBaseline(snapshot.ActiveCells, snapshot.Placements))
+            {
+                _statusMessage = "이 Snapshot에는 이전 Stage에서 확정한 지도 일부가 없어 복원할 수 없습니다.";
                 NotifyStateChanged();
                 return;
             }
@@ -558,7 +690,6 @@ namespace MapReconstruction.Poc
             _statusMessage = $"{snapshot.DisplayName}을 불러왔습니다.";
             NotifyStateChanged();
         }
-
         /// <summary>
         /// 선택된 수동 Snapshot을 삭제하며 Stage 클리어 자동 Snapshot은 기록 보존을 위해 삭제하지 않습니다.
         /// </summary>
@@ -674,32 +805,11 @@ namespace MapReconstruction.Poc
         }
 
         /// <summary>
-        /// 검증 결과에서 누락된 모든 Solution과 연결된 현재 Stage 단서를 동시에 붉게 강조합니다.
+        /// 검증 결과를 단서 Journal에 전달하고 누락 관련 단서가 있는 현재 Stage 페이지를 자동으로 엽니다.
         /// </summary>
         private void HandleValidationCompleted(MapValidationResult result)
         {
-            _missingSolutionIdSet.Clear();
-
-            for (int i = 0; i < result.MissingSolutionIds.Count; i++)
-                _missingSolutionIdSet.Add(result.MissingSolutionIds[i]);
-
-            for (int clueIndex = 0; clueIndex < _clueDefinitions.Count; clueIndex++)
-            {
-                ClueDefinitionSO clue = _clueDefinitions[clueIndex];
-                bool highlighted = false;
-
-                for (int relationIndex = 0; relationIndex < clue.RelatedSolutionIds.Count; relationIndex++)
-                {
-                    if (_missingSolutionIdSet.Contains(clue.RelatedSolutionIds[relationIndex]))
-                    {
-                        highlighted = true;
-                        break;
-                    }
-                }
-
-                _clueViews[clueIndex].SetHighlighted(highlighted);
-            }
-
+            _clueJournal.ApplyValidationResult(result);
             _statusMessage = result.IsSuccess
                 ? $"{_stageService.CurrentStage.DisplayName} 해결 완료: 모든 종류, 좌표, 회전이 정답과 일치합니다."
                 : $"검증 실패: 잘못 배치 {result.InvalidPlacementIds.Count}개 / 누락 {result.MissingSolutionIds.Count}개.";
@@ -707,15 +817,14 @@ namespace MapReconstruction.Poc
         }
 
         /// <summary>
-        /// Stage가 바뀌면 단서 표시 데이터를 새 문제 기준으로 완전히 교체합니다.
+        /// 다음 Stage가 시작되면 획득한 새 조사 페이지를 Journal의 현재 페이지로 자동 선택합니다.
         /// </summary>
         private void HandleStageChanged(MapStageDefinitionSO stage)
         {
             SetSelectedPlacement(null);
-            RebuildCluesForCurrentStage();
+            _clueJournal.FollowCurrentStage();
             NotifyStateChanged();
         }
-
         /// <summary>
         /// Grid 변경을 UI에 반영합니다.
         /// </summary>
@@ -757,30 +866,6 @@ namespace MapReconstruction.Poc
 
                 if (definition != null)
                     _placeableOptions.Add(new MapPlaceableOptionViewData(definition.Id, definition.DisplayName, definition.Category.ToString()));
-            }
-        }
-
-        /// <summary>
-        /// 현재 Stage SO의 자연어 단서를 UI 표시 전용 데이터로 복사합니다.
-        /// </summary>
-        private void RebuildCluesForCurrentStage()
-        {
-            _clueDefinitions.Clear();
-            _clueViews.Clear();
-            MapStageDefinitionSO stage = _stageService.CurrentStage;
-
-            if (stage == null)
-                return;
-
-            for (int i = 0; i < stage.Clues.Count; i++)
-            {
-                ClueDefinitionSO clue = stage.Clues[i];
-
-                if (clue == null)
-                    continue;
-
-                _clueDefinitions.Add(clue);
-                _clueViews.Add(new MapClueViewData(clue.Id, clue.DisplayText, clue.Speaker, clue.Source));
             }
         }
 
@@ -828,8 +913,9 @@ namespace MapReconstruction.Poc
                 return "Snapshot: 없음 (0/10)";
 
             MapSnapshotData snapshot = _snapshotService.Snapshots[_selectedSnapshotIndex];
-            string kindLabel = snapshot.IsStageClear ? "자동 Stage Clear" : "수동";
-            return $"Snapshot: {snapshot.DisplayName} ({_selectedSnapshotIndex + 1}/{count})\n[{kindLabel}] {snapshot.CreatedAt}";
+            string kindLabel = snapshot.IsStageClear ? "자동 Stage Clear / 기록 전용" : "수동";
+            string stageLabel = snapshot.StageNumber > 0 ? $"Stage {snapshot.StageNumber:00}" : "Legacy";
+            return $"Snapshot: {snapshot.DisplayName} ({_selectedSnapshotIndex + 1}/{count})\n[{kindLabel} / {stageLabel}] {snapshot.CreatedAt}";
         }
 
         /// <summary>
@@ -848,6 +934,24 @@ namespace MapReconstruction.Poc
             }
 
             return $"시간 {hour:00}:{minute:00}";
+        }
+
+        /// <summary>
+        /// 현재 클리어 상태에 맞는 Modal 본문을 구성합니다.
+        /// </summary>
+        private string BuildStageClearModalMessage()
+        {
+            if (!_flowService.IsAwaitingContinue || _stageService.CurrentStage == null)
+                return string.Empty;
+
+            if (_stageService.HasNextStage)
+            {
+                return $"{_stageService.CurrentStage.DisplayName}에서 복원한 지도가 모든 단서와 일치합니다.\n\n"
+                    + "현재 지도를 클리어 기록으로 보존했습니다. 다음 조사에서도 이 지도는 그대로 이어지며 확정된 부분은 수정할 수 없습니다.";
+            }
+
+            return $"{_stageService.CurrentStage.DisplayName}까지 모든 조사 결과가 일치합니다.\n\n"
+                + "수집한 증언과 기록을 연결해 구시가지 전체 지도 복원을 완료했습니다.";
         }
 
         /// <summary>

@@ -29,6 +29,7 @@ namespace MapReconstruction.Poc
         [SerializeField] private MapSnapshotKind _kind;
         [SerializeField] private string _stageId;
         [SerializeField] private int _stageNumber;
+        [SerializeField] private int _contentVersion;
 
         public string SnapshotId => _snapshotId;
         public string DisplayName => _displayName;
@@ -39,6 +40,7 @@ namespace MapReconstruction.Poc
         public MapSnapshotKind Kind => _kind;
         public string StageId => _stageId;
         public int StageNumber => _stageNumber;
+        public int ContentVersion => _contentVersion;
         public bool IsStageClear => _kind == MapSnapshotKind.StageClear;
 
         /// <summary>
@@ -60,7 +62,8 @@ namespace MapReconstruction.Poc
             IReadOnlyList<MapPlacementRecord> placements,
             MapSnapshotKind kind = MapSnapshotKind.Manual,
             string stageId = null,
-            int stageNumber = 0)
+            int stageNumber = 0,
+            int contentVersion = 0)
         {
             _snapshotId = snapshotId;
             _displayName = displayName;
@@ -71,6 +74,7 @@ namespace MapReconstruction.Poc
             _kind = kind;
             _stageId = stageId;
             _stageNumber = stageNumber;
+            _contentVersion = contentVersion;
 
             if (placements == null)
                 return;
@@ -96,7 +100,8 @@ namespace MapReconstruction.Poc
                 _placements,
                 _kind,
                 _stageId,
-                _stageNumber);
+                _stageNumber,
+                _contentVersion);
         }
     }
 
@@ -140,6 +145,7 @@ namespace MapReconstruction.Poc
     public sealed class MapSnapshotService
     {
         private const string SNAPSHOT_FILE_NAME = "map_reconstruction_poc_snapshots.json";
+        private const int CURRENT_CONTENT_VERSION = 2;
 
         private readonly int _maximumManualSnapshotCount;
         private readonly string _savePath;
@@ -165,6 +171,8 @@ namespace MapReconstruction.Poc
         /// 현재 지도 상태를 수동 Snapshot으로 저장하고 디스크에 즉시 반영합니다.
         /// </summary>
         public bool TryCapture(
+            string stageId,
+            int stageNumber,
             IReadOnlyList<Vector2Int> activeCells,
             float timeOfDay,
             IReadOnlyList<MapPlacementRecord> placements,
@@ -185,7 +193,10 @@ namespace MapReconstruction.Poc
                 activeCells,
                 timeOfDay,
                 placements,
-                MapSnapshotKind.Manual);
+                MapSnapshotKind.Manual,
+                stageId,
+                Mathf.Max(1, stageNumber),
+                CURRENT_CONTENT_VERSION);
             _snapshots.Add(createdSnapshot);
             SaveToDisk();
             return true;
@@ -221,7 +232,8 @@ namespace MapReconstruction.Poc
                 placements,
                 MapSnapshotKind.StageClear,
                 stageId,
-                Mathf.Max(1, stageNumber));
+                Mathf.Max(1, stageNumber),
+                CURRENT_CONTENT_VERSION);
 
             int existingIndex = FindStageClearSnapshotIndex(stageId);
 
@@ -272,6 +284,21 @@ namespace MapReconstruction.Poc
         }
 
         /// <summary>
+        /// Stage Clear Snapshot은 기록 전용으로 차단하고 현재 Stage에서 만든 수동 Snapshot만 복원 가능하게 합니다.
+        /// </summary>
+        public bool CanLoadForStage(int index, string currentStageId)
+        {
+            if (index < 0 || index >= _snapshots.Count || string.IsNullOrWhiteSpace(currentStageId))
+                return false;
+
+            MapSnapshotData snapshot = _snapshots[index];
+            return snapshot != null
+                && !snapshot.IsStageClear
+                && snapshot.ContentVersion == CURRENT_CONTENT_VERSION
+                && snapshot.StageId == currentStageId;
+        }
+
+        /// <summary>
         /// Snapshot ID로 현재 목록 인덱스를 찾습니다.
         /// </summary>
         public bool TryFindIndexById(string snapshotId, out int index)
@@ -294,8 +321,8 @@ namespace MapReconstruction.Poc
         }
 
         /// <summary>
-        /// persistentDataPath에 기존 Snapshot 파일이 있으면 시작 시 복구합니다.
-        /// 수동 Snapshot만 최대 개수 제한을 적용하고 Stage Clear 기록은 Stage별 하나씩 유지합니다.
+        /// persistentDataPath에 현재 누적 지도 구조와 호환되는 Snapshot만 시작 시 복구합니다.
+        /// 이전 POC 구조에서 생성된 Snapshot은 잘못된 지도를 복원하지 않도록 메모리에 로드하지 않습니다.
         /// </summary>
         private void LoadFromDisk()
         {
@@ -319,8 +346,12 @@ namespace MapReconstruction.Poc
                 {
                     MapSnapshotData snapshot = collection.Snapshots[i];
 
-                    if (snapshot == null || !HasValidActiveCells(snapshot.ActiveCells))
+                    if (snapshot == null
+                        || snapshot.ContentVersion != CURRENT_CONTENT_VERSION
+                        || !HasValidActiveCells(snapshot.ActiveCells))
+                    {
                         continue;
+                    }
 
                     if (snapshot.IsStageClear)
                     {

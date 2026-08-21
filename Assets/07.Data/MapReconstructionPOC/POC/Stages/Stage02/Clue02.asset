@@ -13,8 +13,9 @@ MonoBehaviour:
   m_Name: Clue02
   m_EditorClassIdentifier: Assembly-CSharp::MapReconstruction.Poc.ClueDefinitionSO
   _id: s2_c2
-  _displayText: "\uc61b \uc8fc\uc18c \ub300\uc7a5\uc5d0\ub294 \uc774\ub807\uac8c \uc801\ud600 \uc788\ub2e4. '\ubd81\uc11c\ucabd \ubaa8\uc11c\ub9ac\uc758 \uc791\uc740 \uc9d1. \ucd9c\uc785\ubb38\uc740 \ub0a8\ucabd\uc744 \ud5a5\ud568.'"
-  _speaker: "\uC61B \uC8FC\uC18C \uB300\uC7A5"
-  _source: "\uBB38\uC11C"
+  _displayText: "\uc61b \uc8fc\uc18c \ub300\uc7a5\uc5d0\ub294 '\ud55c\ub098\uc758 \uc9d1 \ubc14\ub85c \ubd81\ucabd, \ub9c8\ub974\ud0c0\uc758 \uc9d1. \ud604\uad00\uc740 \ub0a8\ucabd'\uc774\ub77c\uace0 \uc801\ud600 \uc788\ub2e4."
+  _speaker: "\uad6c\uc2dc\uac00\uc9c0 \uc8fc\uc18c \ub300\uc7a5"
+  _source: "\ubb38\uc11c"
   _relatedSolutionIds:
-  - s2_house
+  - core_hana_house
+  - north_marta_house

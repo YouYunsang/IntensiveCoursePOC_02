@@ -4,7 +4,7 @@ using UnityEngine;
 namespace MapReconstruction.Poc
 {
     /// <summary>
-    /// 테스트용 한 스테이지의 문제 설명, 정답, 단서, 초기 Grid 상태를 묶는 데이터입니다.
+    /// 하나의 누적 지도를 확장하는 한 조사 Stage의 목표, 누적 정답, 새 단서, 시작 정보를 묶는 데이터입니다.
     /// </summary>
     [CreateAssetMenu(menuName = "Map Reconstruction POC/Stage Definition", fileName = "MapStage")]
     public sealed class MapStageDefinitionSO : ScriptableObject
@@ -18,13 +18,13 @@ namespace MapReconstruction.Poc
         [SerializeField, TextArea(2, 5), Tooltip("테스터가 이번 문제에서 복원해야 할 목표를 설명합니다.")]
         private string _objectiveText = "단서를 읽고 지도를 복원하세요.";
 
-        [SerializeField, Tooltip("이 스테이지의 절대 정답 지도입니다.")]
+        [SerializeField, Tooltip("이 Stage까지 이전 확정 지도를 모두 포함한 누적 절대 정답 지도입니다.")]
         private MapSolutionSO _solution;
 
-        [SerializeField, Tooltip("이 스테이지에서 획득한 것으로 취급할 자연어 단서 목록입니다.")]
+        [SerializeField, Tooltip("이 Stage에서 새로 획득하는 자연어 단서 목록입니다. UI에서는 이전 Stage 단서와 누적 표시됩니다.")]
         private List<ClueDefinitionSO> _clues = new List<ClueDefinitionSO>();
 
-        [SerializeField, Tooltip("스테이지 시작 시 활성화할 연결된 Grid Cell 목록입니다.")]
+        [SerializeField, Tooltip("첫 Stage 시작 시 사용할 활성 Grid Cell 목록입니다. Stage 2 이후에는 기존 누적 Grid를 유지하므로 런타임에서 다시 적용하지 않습니다.")]
         private List<Vector2Int> _initialActiveCells = new List<Vector2Int>();
 
         [SerializeField, Range(0f, 24f), Tooltip("스테이지 시작 시 시간 슬라이더의 기본 시각입니다.")]

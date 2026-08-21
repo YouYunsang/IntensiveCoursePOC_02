@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
@@ -18,12 +19,29 @@ namespace MapReconstruction.Poc
         private const int BASE_FONT_SIZE = 16;
         private const int TITLE_FONT_SIZE = 20;
         private const int SMALL_FONT_SIZE = 14;
+        private const float CLUE_SCROLL_HEIGHT = 500f;
+        private const float CLUE_SCROLLBAR_WIDTH = 16f;
+        private const float CLUE_SCROLL_PADDING = 10f;
+        private const float CLUE_SCROLLBAR_EDGE_MARGIN = 8f;
+        private const float CLUE_SCROLLBAR_INSET = 2f;
+        private const float CLUE_SCROLL_SENSITIVITY = 34f;
+        private const float CLUE_SCROLL_DECELERATION_RATE = 0.12f;
+        private const float CLUE_SCROLLBAR_SPACING = 6f;
+        private const float CLUE_PAGE_NAVIGATION_HEIGHT = 70f;
+        private const float CLUE_PAGE_ROW_HEIGHT = 34f;
+        private const float CLUE_PAGE_BUTTON_WIDTH = 82f;
+        private const float CLUE_PAGE_STATE_HEIGHT = 28f;
+        private const float CLUE_PAGE_VERTICAL_SPACING = 4f;
+        private const float CLUE_PAGE_HORIZONTAL_SPACING = 6f;
+        private const int CLUE_CONTENT_PADDING = 4;
 
         private static readonly Color PanelColor = new Color(0.08f, 0.08f, 0.08f, 0.92f);
         private static readonly Color ButtonColor = new Color(0.78f, 0.77f, 0.71f, 0.96f);
         private static readonly Color ButtonTextColor = new Color(0.08f, 0.08f, 0.08f, 1f);
         private static readonly Color PrimaryTextColor = new Color(0.94f, 0.93f, 0.87f, 1f);
         private static readonly Color MutedTextColor = new Color(0.76f, 0.75f, 0.7f, 1f);
+        private static readonly Color ClueScrollbarBackgroundColor = new Color(0.18f, 0.18f, 0.17f, 0.95f);
+        private static readonly Color ClueScrollbarHandleColor = new Color(0.72f, 0.7f, 0.61f, 1f);
 
         private MapPocViewModel _viewModel;
         private Font _font;
@@ -34,15 +52,30 @@ namespace MapReconstruction.Poc
         private Text _statusText;
         private Text _timeText;
         private Text _clueText;
+        private Text _cluePageTitleText;
+        private Text _cluePageStateText;
         private Text _snapshotText;
+        private ScrollRect _clueScrollRect;
+        private Button _previousCluePageButton;
+        private Button _nextCluePageButton;
         private Slider _timeSlider;
         private Button _undoButton;
         private Button _redoButton;
         private Button _saveSnapshotButton;
+        private Button _loadSnapshotButton;
         private Button _deleteSnapshotButton;
+        private Button _resetStageButton;
+        private Button _validateButton;
+        private GameObject _stageClearModal;
+        private Text _stageClearModalTitle;
+        private Text _stageClearModalMessage;
+        private Text _stageClearActionText;
         private Text _stageText;
         private Text _stageObjectiveText;
         private readonly StringBuilder _clueBuilder = new StringBuilder(2048);
+        private readonly Dictionary<int, float> _clueScrollPositionByStage = new Dictionary<int, float>();
+        private int _lastCluePageRevision = -1;
+        private int _lastCluePageStageNumber = -1;
 
         /// <summary>
         /// ViewModel을 연결하고 POC에 필요한 모든 UI를 런타임에 구성합니다.
@@ -56,6 +89,7 @@ namespace MapReconstruction.Poc
             BuildRightPanel();
             BuildTopTimePanel();
             BuildBottomStatusPanel();
+            BuildStageClearModal();
             _viewModel.StateChanged += Refresh;
             Refresh();
         }
@@ -154,7 +188,7 @@ namespace MapReconstruction.Poc
             CreateLabel(
                 "Grid Expansion Help",
                 panel.transform,
-                "활성 Grid 외곽의 + 위치를 좌클릭하면 해당 셀 하나가 즉시 확장됩니다.",
+                "외곽 +를 좌클릭하면 셀이 확장됩니다. 현재 Stage에서 추가한 비어 있는 가장자리 셀은 짧은 우클릭으로 다시 제거할 수 있습니다.",
                 SMALL_FONT_SIZE,
                 TextAnchor.UpperLeft,
                 MutedTextColor,
@@ -164,14 +198,14 @@ namespace MapReconstruction.Poc
             CreateLabel(
                 "Snapshot Help",
                 panel.transform,
-                "수동 Snapshot은 최대 10개입니다. Stage를 클리어하면 당시 지도는 별도의 보호된 Snapshot으로 자동 보존됩니다.",
+                "수동 Snapshot은 현재 Stage에서만 복원할 수 있습니다. Stage 클리어 지도는 기록 전용으로 자동 보존되며 불러오기/삭제할 수 없습니다.",
                 SMALL_FONT_SIZE,
                 TextAnchor.UpperLeft,
                 MutedTextColor,
                 54f);
             _snapshotText = CreateLabel("Snapshot Label", panel.transform, string.Empty, SMALL_FONT_SIZE, TextAnchor.MiddleLeft, MutedTextColor, 54f);
             CreateHorizontalButtonRow(panel.transform, out _, "◀ 이전", _viewModel.SelectPreviousSnapshot, out _, "다음 ▶", _viewModel.SelectNextSnapshot);
-            CreateHorizontalButtonRow(panel.transform, out _saveSnapshotButton, "저장", _viewModel.SaveSnapshot, out _, "불러오기", _viewModel.LoadSelectedSnapshot);
+            CreateHorizontalButtonRow(panel.transform, out _saveSnapshotButton, "저장", _viewModel.SaveSnapshot, out _loadSnapshotButton, "불러오기", _viewModel.LoadSelectedSnapshot);
             _deleteSnapshotButton = CreateButton("Delete Snapshot", panel.transform, "Snapshot 삭제", _viewModel.DeleteSelectedSnapshot, ELEMENT_HEIGHT);
         }
 
@@ -201,29 +235,26 @@ namespace MapReconstruction.Poc
             CreateLabel(
                 "Stage Progress Help",
                 panel.transform,
-                "정답 검증에 성공하면 클리어 지도를 자동 Snapshot으로 보존한 뒤 다음 Stage로 즉시 이동합니다. 이전 Stage로 돌아갈 수 없습니다.",
+                "정답 검증에 성공하면 현재 지도를 확정하고 완료 창을 표시합니다. '다음 스테이지로'를 눌러야 다음 조사로 진행하며, 확정된 지도는 계속 남고 수정할 수 없습니다.",
                 SMALL_FONT_SIZE,
                 TextAnchor.UpperLeft,
                 MutedTextColor,
                 62f);
-            CreateButton("Reset Stage", panel.transform, "현재 Stage 초기화", _viewModel.ResetStage, ELEMENT_HEIGHT);
+            _resetStageButton = CreateButton("Reset Stage", panel.transform, "현재 Stage 변경 초기화", _viewModel.ResetStage, ELEMENT_HEIGHT);
 
             CreateLabel("Clue Title", panel.transform, "획득한 단서", TITLE_FONT_SIZE, TextAnchor.MiddleLeft, PrimaryTextColor, 34f);
             CreateLabel(
                 "Clue Help",
                 panel.transform,
-                "아래 자연어 단서를 직접 해석해 정답을 추론하세요. 검증 시 누락된 정답과 관련된 단서가 붉게 강조됩니다.",
+                "획득한 Stage별 조사 기록을 페이지로 넘겨 확인할 수 있습니다. 각 페이지 안에서는 마우스 휠이나 Scrollbar로 스크롤하세요. 검증 시 누락된 정답 관련 단서가 붉게 강조됩니다.",
                 SMALL_FONT_SIZE,
                 TextAnchor.UpperLeft,
                 MutedTextColor,
                 52f);
 
-            _clueText = CreateLabel("Clues", panel.transform, string.Empty, SMALL_FONT_SIZE, TextAnchor.UpperLeft, PrimaryTextColor, 610f);
-            _clueText.supportRichText = true;
-            _clueText.horizontalOverflow = HorizontalWrapMode.Wrap;
-            _clueText.verticalOverflow = VerticalWrapMode.Truncate;
-
-            CreateButton("Validate", panel.transform, "제작 완료 / 정답 검증", _viewModel.ValidateMap, 42f);
+            BuildCluePageNavigation(panel.transform);
+            _clueText = CreateScrollableClueText(panel.transform, CLUE_SCROLL_HEIGHT, out _clueScrollRect);
+            _validateButton = CreateButton("Validate", panel.transform, "제작 완료 / 정답 검증", _viewModel.ValidateMap, 42f);
         }
 
         /// <summary>
@@ -282,6 +313,219 @@ namespace MapReconstruction.Poc
         }
 
         /// <summary>
+        /// 화면 전체를 막는 Stage Clear Modal과 진행 버튼을 구성합니다.
+        /// </summary>
+        private void BuildStageClearModal()
+        {
+            _stageClearModal = new GameObject("Stage Clear Modal", typeof(RectTransform), typeof(Image));
+            _stageClearModal.transform.SetParent(transform, false);
+            RectTransform overlayRect = _stageClearModal.GetComponent<RectTransform>();
+            overlayRect.anchorMin = Vector2.zero;
+            overlayRect.anchorMax = Vector2.one;
+            overlayRect.offsetMin = Vector2.zero;
+            overlayRect.offsetMax = Vector2.zero;
+            Image overlayImage = _stageClearModal.GetComponent<Image>();
+            overlayImage.color = new Color(0f, 0f, 0f, 0.72f);
+            overlayImage.raycastTarget = true;
+
+            GameObject dialog = CreatePanel("Dialog", _stageClearModal.transform);
+            RectTransform dialogRect = dialog.GetComponent<RectTransform>();
+            dialogRect.anchorMin = new Vector2(0.5f, 0.5f);
+            dialogRect.anchorMax = new Vector2(0.5f, 0.5f);
+            dialogRect.pivot = new Vector2(0.5f, 0.5f);
+            dialogRect.sizeDelta = new Vector2(620f, 300f);
+
+            _stageClearModalTitle = CreateLabel("Modal Title", dialog.transform, string.Empty, 28, TextAnchor.MiddleCenter, PrimaryTextColor, 52f);
+            RectTransform titleRect = _stageClearModalTitle.rectTransform;
+            titleRect.anchorMin = new Vector2(0f, 1f);
+            titleRect.anchorMax = new Vector2(1f, 1f);
+            titleRect.pivot = new Vector2(0.5f, 1f);
+            titleRect.anchoredPosition = new Vector2(0f, -28f);
+            titleRect.sizeDelta = new Vector2(-56f, 52f);
+
+            _stageClearModalMessage = CreateLabel("Modal Message", dialog.transform, string.Empty, BASE_FONT_SIZE, TextAnchor.MiddleCenter, PrimaryTextColor, 130f);
+            RectTransform messageRect = _stageClearModalMessage.rectTransform;
+            messageRect.anchorMin = new Vector2(0f, 0.5f);
+            messageRect.anchorMax = new Vector2(1f, 0.5f);
+            messageRect.pivot = new Vector2(0.5f, 0.5f);
+            messageRect.anchoredPosition = new Vector2(0f, 0f);
+            messageRect.sizeDelta = new Vector2(-72f, 130f);
+
+            Button actionButton = CreateButton("Modal Action", dialog.transform, string.Empty, _viewModel.ContinueAfterStageClear, 46f);
+            RectTransform buttonRect = actionButton.GetComponent<RectTransform>();
+            buttonRect.anchorMin = new Vector2(0.5f, 0f);
+            buttonRect.anchorMax = new Vector2(0.5f, 0f);
+            buttonRect.pivot = new Vector2(0.5f, 0f);
+            buttonRect.anchoredPosition = new Vector2(0f, 28f);
+            buttonRect.sizeDelta = new Vector2(250f, 46f);
+            _stageClearActionText = actionButton.GetComponentInChildren<Text>();
+            _stageClearModal.SetActive(false);
+        }
+
+        /// <summary>
+        /// ViewModel의 Stage Flow 상태를 Modal 표시와 문구에 반영합니다.
+        /// </summary>
+        private void RefreshStageClearModal()
+        {
+            if (_stageClearModal == null)
+                return;
+
+            bool visible = _viewModel.IsStageClearModalVisible;
+            _stageClearModal.SetActive(visible);
+
+            if (!visible)
+                return;
+
+            _stageClearModalTitle.text = _viewModel.StageClearModalTitle;
+            _stageClearModalMessage.text = _viewModel.StageClearModalMessage;
+            _stageClearActionText.text = _viewModel.StageClearActionLabel;
+        }
+
+        /// <summary>
+        /// Stage 단서 페이지 안의 긴 문장을 마우스 휠과 명시적인 Scrollbar로 확인할 수 있는 ScrollRect를 생성합니다.
+        /// </summary>
+        private Text CreateScrollableClueText(Transform parent, float preferredHeight, out ScrollRect scrollRect)
+        {
+            GameObject root = new GameObject("Clue Scroll", typeof(RectTransform), typeof(Image), typeof(ScrollRect), typeof(LayoutElement));
+            root.transform.SetParent(parent, false);
+            LayoutElement layoutElement = root.GetComponent<LayoutElement>();
+            layoutElement.preferredHeight = preferredHeight;
+            Image rootImage = root.GetComponent<Image>();
+            rootImage.color = new Color(0.04f, 0.04f, 0.04f, 0.65f);
+
+            GameObject viewport = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D));
+            viewport.transform.SetParent(root.transform, false);
+            RectTransform viewportRect = viewport.GetComponent<RectTransform>();
+            viewportRect.anchorMin = Vector2.zero;
+            viewportRect.anchorMax = Vector2.one;
+            viewportRect.offsetMin = new Vector2(CLUE_SCROLL_PADDING, CLUE_SCROLL_PADDING);
+            viewportRect.offsetMax = new Vector2(-(CLUE_SCROLLBAR_WIDTH + CLUE_SCROLLBAR_EDGE_MARGIN + CLUE_SCROLL_PADDING), -CLUE_SCROLL_PADDING);
+
+            GameObject content = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+            content.transform.SetParent(viewport.transform, false);
+            RectTransform contentRect = content.GetComponent<RectTransform>();
+            contentRect.anchorMin = new Vector2(0f, 1f);
+            contentRect.anchorMax = new Vector2(1f, 1f);
+            contentRect.pivot = new Vector2(0.5f, 1f);
+            contentRect.anchoredPosition = Vector2.zero;
+            contentRect.sizeDelta = Vector2.zero;
+
+            VerticalLayoutGroup contentLayout = content.GetComponent<VerticalLayoutGroup>();
+            contentLayout.padding = new RectOffset(CLUE_CONTENT_PADDING, CLUE_CONTENT_PADDING, CLUE_CONTENT_PADDING, CLUE_CONTENT_PADDING);
+            contentLayout.spacing = 0f;
+            contentLayout.childControlWidth = true;
+            contentLayout.childControlHeight = true;
+            contentLayout.childForceExpandWidth = true;
+            contentLayout.childForceExpandHeight = false;
+            ContentSizeFitter contentFitter = content.GetComponent<ContentSizeFitter>();
+            contentFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            Text text = CreateLabel("Clues", content.transform, string.Empty, SMALL_FONT_SIZE, TextAnchor.UpperLeft, PrimaryTextColor, 0f);
+            text.supportRichText = true;
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            LayoutElement textLayout = text.GetComponent<LayoutElement>();
+            textLayout.preferredHeight = -1f;
+            textLayout.flexibleHeight = 0f;
+
+            Scrollbar scrollbar = CreateVerticalScrollbar(root.transform);
+
+            scrollRect = root.GetComponent<ScrollRect>();
+            scrollRect.viewport = viewportRect;
+            scrollRect.content = contentRect;
+            scrollRect.horizontal = false;
+            scrollRect.vertical = true;
+            scrollRect.movementType = ScrollRect.MovementType.Clamped;
+            scrollRect.inertia = true;
+            scrollRect.decelerationRate = CLUE_SCROLL_DECELERATION_RATE;
+            scrollRect.scrollSensitivity = CLUE_SCROLL_SENSITIVITY;
+            scrollRect.verticalScrollbar = scrollbar;
+            scrollRect.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
+            scrollRect.verticalScrollbarSpacing = CLUE_SCROLLBAR_SPACING;
+            scrollRect.verticalNormalizedPosition = 1f;
+            return text;
+        }
+
+        /// <summary>
+        /// 단서 ScrollRect 오른쪽에 항상 보이는 세로 Scrollbar와 Handle을 생성합니다.
+        /// </summary>
+        private Scrollbar CreateVerticalScrollbar(Transform parent)
+        {
+            GameObject scrollbarObject = new GameObject("Vertical Scrollbar", typeof(RectTransform), typeof(Image), typeof(Scrollbar));
+            scrollbarObject.transform.SetParent(parent, false);
+            RectTransform scrollbarRect = scrollbarObject.GetComponent<RectTransform>();
+            scrollbarRect.anchorMin = new Vector2(1f, 0f);
+            scrollbarRect.anchorMax = new Vector2(1f, 1f);
+            scrollbarRect.pivot = new Vector2(1f, 0.5f);
+            scrollbarRect.anchoredPosition = new Vector2(-CLUE_SCROLLBAR_EDGE_MARGIN, 0f);
+            scrollbarRect.sizeDelta = new Vector2(CLUE_SCROLLBAR_WIDTH, -(CLUE_SCROLL_PADDING * 2f));
+            Image background = scrollbarObject.GetComponent<Image>();
+            background.color = ClueScrollbarBackgroundColor;
+
+            GameObject slidingArea = new GameObject("Sliding Area", typeof(RectTransform));
+            slidingArea.transform.SetParent(scrollbarObject.transform, false);
+            RectTransform slidingAreaRect = slidingArea.GetComponent<RectTransform>();
+            slidingAreaRect.anchorMin = Vector2.zero;
+            slidingAreaRect.anchorMax = Vector2.one;
+            slidingAreaRect.offsetMin = new Vector2(CLUE_SCROLLBAR_INSET, CLUE_SCROLLBAR_INSET);
+            slidingAreaRect.offsetMax = new Vector2(-CLUE_SCROLLBAR_INSET, -CLUE_SCROLLBAR_INSET);
+
+            GameObject handleObject = new GameObject("Handle", typeof(RectTransform), typeof(Image));
+            handleObject.transform.SetParent(slidingArea.transform, false);
+            RectTransform handleRect = handleObject.GetComponent<RectTransform>();
+            handleRect.anchorMin = Vector2.zero;
+            handleRect.anchorMax = Vector2.one;
+            handleRect.offsetMin = Vector2.zero;
+            handleRect.offsetMax = Vector2.zero;
+            Image handleImage = handleObject.GetComponent<Image>();
+            handleImage.color = ClueScrollbarHandleColor;
+
+            Scrollbar scrollbar = scrollbarObject.GetComponent<Scrollbar>();
+            scrollbar.handleRect = handleRect;
+            scrollbar.targetGraphic = handleImage;
+            scrollbar.direction = Scrollbar.Direction.BottomToTop;
+            return scrollbar;
+        }
+
+        /// <summary>
+        /// 획득한 Stage만 탐색할 수 있는 단서 Journal 이전/다음 페이지 버튼과 페이지 제목을 구성합니다.
+        /// </summary>
+        private void BuildCluePageNavigation(Transform parent)
+        {
+            GameObject navigation = new GameObject("Clue Page Navigation", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(LayoutElement));
+            navigation.transform.SetParent(parent, false);
+            LayoutElement navigationLayout = navigation.GetComponent<LayoutElement>();
+            navigationLayout.preferredHeight = CLUE_PAGE_NAVIGATION_HEIGHT;
+            VerticalLayoutGroup vertical = navigation.GetComponent<VerticalLayoutGroup>();
+            vertical.spacing = CLUE_PAGE_VERTICAL_SPACING;
+            vertical.childControlWidth = true;
+            vertical.childControlHeight = true;
+            vertical.childForceExpandWidth = true;
+            vertical.childForceExpandHeight = false;
+
+            GameObject row = new GameObject("Page Row", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+            row.transform.SetParent(navigation.transform, false);
+            LayoutElement rowLayout = row.GetComponent<LayoutElement>();
+            rowLayout.preferredHeight = CLUE_PAGE_ROW_HEIGHT;
+            HorizontalLayoutGroup horizontal = row.GetComponent<HorizontalLayoutGroup>();
+            horizontal.spacing = CLUE_PAGE_HORIZONTAL_SPACING;
+            horizontal.childControlWidth = true;
+            horizontal.childControlHeight = true;
+            horizontal.childForceExpandWidth = false;
+            horizontal.childForceExpandHeight = true;
+
+            _previousCluePageButton = CreateButton("Previous Clue Page", row.transform, "◀ 이전", _viewModel.SelectPreviousCluePage, CLUE_PAGE_ROW_HEIGHT);
+            _previousCluePageButton.GetComponent<LayoutElement>().preferredWidth = CLUE_PAGE_BUTTON_WIDTH;
+            _cluePageTitleText = CreateLabel("Clue Page Title", row.transform, string.Empty, SMALL_FONT_SIZE, TextAnchor.MiddleCenter, PrimaryTextColor, CLUE_PAGE_ROW_HEIGHT);
+            LayoutElement titleLayout = _cluePageTitleText.GetComponent<LayoutElement>();
+            titleLayout.flexibleWidth = 1f;
+            _nextCluePageButton = CreateButton("Next Clue Page", row.transform, "다음 ▶", _viewModel.SelectNextCluePage, CLUE_PAGE_ROW_HEIGHT);
+            _nextCluePageButton.GetComponent<LayoutElement>().preferredWidth = CLUE_PAGE_BUTTON_WIDTH;
+
+            _cluePageStateText = CreateLabel("Clue Page State", navigation.transform, string.Empty, SMALL_FONT_SIZE, TextAnchor.MiddleCenter, MutedTextColor, CLUE_PAGE_STATE_HEIGHT);
+        }
+
+        /// <summary>
         /// ViewModel에 등록된 모든 Placeable Option을 선택 버튼으로 생성합니다.
         /// </summary>
         private void BuildPlaceableButtons(Transform parent)
@@ -321,22 +565,50 @@ namespace MapReconstruction.Poc
             _undoButton.interactable = _viewModel.CanUndo;
             _redoButton.interactable = _viewModel.CanRedo;
             _saveSnapshotButton.interactable = _viewModel.CanSaveSnapshot;
+            _loadSnapshotButton.interactable = _viewModel.CanLoadSelectedSnapshot;
             _deleteSnapshotButton.interactable = _viewModel.CanDeleteSelectedSnapshot;
+            _resetStageButton.interactable = _viewModel.CanEditMap;
+            _validateButton.interactable = _viewModel.CanEditMap;
+            _timeSlider.interactable = _viewModel.CanEditMap;
             _stageText.text = _viewModel.StageLabel;
             _stageObjectiveText.text = _viewModel.StageObjective;
+            _previousCluePageButton.interactable = _viewModel.CanSelectPreviousCluePage;
+            _nextCluePageButton.interactable = _viewModel.CanSelectNextCluePage;
+            _cluePageTitleText.text = _viewModel.CluePageTitle;
+            _cluePageStateText.text = _viewModel.CluePageStateLabel;
             RefreshClueText();
+            RefreshStageClearModal();
         }
 
         /// <summary>
-        /// 누락된 Solution과 연결된 모든 단서를 Rich Text 색상으로 한 번에 강조합니다.
+        /// Journal Revision이 바뀐 경우에만 현재 Stage 페이지 Text를 다시 만들고 Stage별 Scroll 위치를 보존합니다.
         /// </summary>
         private void RefreshClueText()
         {
+            if (_clueScrollRect == null || _clueText == null)
+                return;
+
+            int revision = _viewModel.CluePageRevision;
+
+            if (revision == _lastCluePageRevision)
+                return;
+
+            float currentScrollPosition = _clueScrollRect.verticalNormalizedPosition;
+
+            if (_lastCluePageStageNumber > 0)
+                _clueScrollPositionByStage[_lastCluePageStageNumber] = currentScrollPosition;
+
+            int newStageNumber = _viewModel.CluePageStageNumber;
+            bool pageChanged = newStageNumber != _lastCluePageStageNumber;
+            float targetScrollPosition = pageChanged
+                ? ResolveStoredClueScrollPosition(newStageNumber)
+                : currentScrollPosition;
+
             _clueBuilder.Clear();
 
-            for (int i = 0; i < _viewModel.Clues.Count; i++)
+            for (int i = 0; i < _viewModel.CluePageEntries.Count; i++)
             {
-                MapClueViewData clue = _viewModel.Clues[i];
+                MapClueJournalEntryViewData clue = _viewModel.CluePageEntries[i];
 
                 if (clue.IsHighlighted)
                     _clueBuilder.Append("<color=#FF5555><b>");
@@ -355,9 +627,26 @@ namespace MapReconstruction.Poc
                 _clueBuilder.Append("\n\n");
             }
 
-            _clueText.text = _clueBuilder.ToString();
+            _clueText.text = _clueBuilder.Length > 0
+                ? _clueBuilder.ToString()
+                : "이 Stage에서 획득한 단서가 없습니다.";
+            Canvas.ForceUpdateCanvases();
+            LayoutRebuilder.ForceRebuildLayoutImmediate(_clueScrollRect.content);
+            _clueScrollRect.verticalNormalizedPosition = Mathf.Clamp01(targetScrollPosition);
+            _lastCluePageRevision = revision;
+            _lastCluePageStageNumber = newStageNumber;
         }
 
+        /// <summary>
+        /// 이전에 열어 본 Stage는 마지막 Scroll 위치를 복원하고 처음 여는 Stage는 맨 위에서 시작합니다.
+        /// </summary>
+        private float ResolveStoredClueScrollPosition(int stageNumber)
+        {
+            if (_clueScrollPositionByStage.TryGetValue(stageNumber, out float storedPosition))
+                return storedPosition;
+
+            return 1f;
+        }
         /// <summary>
         /// 고정 높이의 섹션 제목 Text를 만듭니다.
         /// </summary>

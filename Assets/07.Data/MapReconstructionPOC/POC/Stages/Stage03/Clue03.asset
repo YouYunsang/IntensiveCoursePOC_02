@@ -13,9 +13,9 @@ MonoBehaviour:
   m_Name: Clue03
   m_EditorClassIdentifier: Assembly-CSharp::MapReconstruction.Poc.ClueDefinitionSO
   _id: s3_c3
-  _displayText: "\uadf8 \uc9d1 \ubc14\ub85c \ub0a8\ucabd \ud55c \uce78\uc5d0\ub294 \uc791\uc740 \ubb3c\ud130\uac00 \uc788\uc5c8\uc2b5\ub2c8\ub2e4. \ub0b4\uac00 \uadf8 \uc606\uc5d0\uc11c \ub09a\uc2ef\uc904\uc744 \ub9d0\ub9ac\uace4 \ud574\uc11c \uc704\uce58\ub97c \ud655\uc2e4\ud788 \uae30\uc5b5\ud574\uc694."
-  _speaker: "\uC5B4\uBD80\uC758 \uBA54\uBAA8"
-  _source: "\uD604\uC7A5 \uAE30\uB85D"
+  _displayText: "\uc6b0\ub9ac \uc9d1\uc740 \uadf8 \ub3d9\ucabd \uae38\uc758 \ub9e8 \ub05d\uc5d0 \uc788\uc5c8\uc5b4\uc694. \ud604\uad00\uc744 \uc5f4\uba74 \ubc14\ub85c \uc11c\ucabd\uc73c\ub85c \uae38\uc774 \uc774\uc5b4\uc84c\uc2b5\ub2c8\ub2e4."
+  _speaker: "\uc5b4\ubd80 \uc694\ud55c"
+  _source: "\uc99d\uc5b8"
   _relatedSolutionIds:
-  - s3_water
-  - s3_house
+  - east_fisher_house
+  - east_road_2

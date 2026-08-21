@@ -30,7 +30,7 @@ namespace MapReconstruction.Poc
         [SerializeField, Tooltip("이 배치물이 90도 회전 편집을 지원하는지 결정합니다.")]
         private bool _canRotate = true;
 
-        [SerializeField, Tooltip("회전 방향을 알아보기 쉽도록 Anchor 셀 위에 방향 마커를 표시할지 결정합니다.")]
+        [SerializeField, Tooltip("건물은 회전 방향의 외벽에 출입구를, 기타 배치물은 방향 마커를 표시할지 결정합니다.")]
         private bool _showDirectionMarker = true;
 
         public string Id => _id;

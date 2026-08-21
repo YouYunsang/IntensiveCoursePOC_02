@@ -28,7 +28,7 @@ MonoBehaviour:
   _cameraMaxDistance: 40
   _cameraOrbitSensitivity: 0.18
   _cameraPanSensitivity: 0.0025
-  _cameraZoomSensitivity: 0.1
+  _cameraZoomSensitivity: 0.25
   _cameraFieldOfView: 45
   _cameraBackgroundColor: {r: 0.04, g: 0.04, b: 0.045, a: 1}
   _cameraNearClipPlane: 0.05

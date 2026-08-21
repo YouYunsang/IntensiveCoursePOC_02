@@ -13,9 +13,9 @@ MonoBehaviour:
   m_Name: Clue02
   m_EditorClassIdentifier: Assembly-CSharp::MapReconstruction.Poc.ClueDefinitionSO
   _id: s1_c2
-  _displayText: "\uc6b0\ub9ac \uc9d1\uc740 \uadf8 \uae38 \ubc14\ub85c \uc11c\ucabd\uc5d0 \ubd99\uc5b4 \uc788\uc5c8\uc5b4\uc694. \uc544\uce68\ub9c8\ub2e4 \ubb38\uc744 \uc5f4\uba74 \uae38\uc774 \uc624\ub978\ucabd\uc5d0 \ubcf4\uc600\uc8e0."
-  _speaker: "\uC8FC\uBBFC \uD55C\uB098"
-  _source: "\uC99D\uC5B8"
+  _displayText: "\uc6b0\ub9ac \uc9d1\uc740 \uadf8 \uae38 \ubc14\ub85c \uc11c\ucabd\uc5d0 \ubd99\uc5b4 \uc788\uc5c8\uc5b4\uc694. \ud604\uad00\uc744 \uc5f4\uba74 \uae38\uc774 \uc815\uba74 \uc624\ub978\ucabd\uc5d0 \ubcf4\uc5ec\uc11c \ubb38\uc740 \ub3d9\ucabd\uc744 \ud5a5\ud588\uc2b5\ub2c8\ub2e4."
+  _speaker: "\uc8fc\ubbfc \ud55c\ub098"
+  _source: "\uc99d\uc5b8"
   _relatedSolutionIds:
-  - s1_house
-  - s1_road
+  - core_hana_house
+  - core_center_road

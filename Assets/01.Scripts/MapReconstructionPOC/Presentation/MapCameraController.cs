@@ -16,6 +16,7 @@ namespace MapReconstruction.Poc
         private float _yaw;
         private float _pitch;
         private float _distance;
+        private bool _isInputLocked;
 
         /// <summary>
         /// Inspector에서 컴포넌트를 추가하거나 Reset할 때 같은 GameObject의 Camera를 미리 캐싱합니다.
@@ -43,6 +44,7 @@ namespace MapReconstruction.Poc
             _eventHub = eventHub;
             _camera.fieldOfView = _settings.CameraFieldOfView;
             _eventHub.CameraResetRequested += ResetCamera;
+            _eventHub.MapInputLockChanged += HandleInputLockChanged;
             ResetCamera();
         }
 
@@ -51,7 +53,7 @@ namespace MapReconstruction.Poc
         /// </summary>
         private void Update()
         {
-            if (_camera == null || _settings == null || MapInputUtility.IsPointerOverUi())
+            if (_camera == null || _settings == null || _isInputLocked || MapInputUtility.IsPointerOverUi())
                 return;
 
             HandleOrbitInput();
@@ -66,7 +68,10 @@ namespace MapReconstruction.Poc
         private void OnDestroy()
         {
             if (_eventHub != null)
+            {
                 _eventHub.CameraResetRequested -= ResetCamera;
+                _eventHub.MapInputLockChanged -= HandleInputLockChanged;
+            }
         }
 
         /// <summary>
@@ -122,6 +127,14 @@ namespace MapReconstruction.Poc
             Quaternion rotation = Quaternion.Euler(_pitch, _yaw, 0f);
             Vector3 offset = rotation * new Vector3(0f, 0f, -_distance);
             transform.SetPositionAndRotation(_focusPoint + offset, rotation);
+        }
+
+        /// <summary>
+        /// Stage Clear Modal이 열린 동안 카메라 조작도 잠그도록 입력 잠금 상태를 보관합니다.
+        /// </summary>
+        private void HandleInputLockChanged(bool isLocked)
+        {
+            _isInputLocked = isLocked;
         }
 
         /// <summary>

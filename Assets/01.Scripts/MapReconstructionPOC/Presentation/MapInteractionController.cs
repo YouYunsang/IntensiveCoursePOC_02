@@ -50,7 +50,7 @@ namespace MapReconstruction.Poc
         /// </summary>
         private void Update()
         {
-            if (_viewModel == null)
+            if (_viewModel == null || _viewModel.IsMapInteractionBlocked)
                 return;
 
             if (HandleGlobalShortcuts())
@@ -143,7 +143,7 @@ namespace MapReconstruction.Poc
             _rightDragDetected = false;
 
             if (shouldDelete && TryGetGridCoordinate(out Vector2Int coordinate))
-                _viewModel.DeletePlacementAt(coordinate);
+                _viewModel.HandleRightClickAt(coordinate);
         }
 
         /// <summary>

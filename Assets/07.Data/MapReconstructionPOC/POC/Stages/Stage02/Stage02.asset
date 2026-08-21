@@ -13,8 +13,8 @@ MonoBehaviour:
   m_Name: Stage02
   m_EditorClassIdentifier: Assembly-CSharp::MapReconstruction.Poc.MapStageDefinitionSO
   _id: stage_02
-  _displayName: "\uc5c7\uac08\ub9b0 \uae30\uc5b5"
-  _objectiveText: "\uac19\uc740 \uc7a5\uc18c\ub97c \ub450\uace0 \uc8fc\ubbfc\uc758 \uae30\uc5b5\uacfc \uc0ac\uc9c4 \uae30\ub85d\uc774 \uc5c7\uac08\ub9bd\ub2c8\ub2e4. \ub2e8\uc11c\uc758 \ucd9c\ucc98\ub97c \ube44\uad50\ud574 \ud68c\uad00 \uc8fc\ubcc0 \uc9c0\ub3c4\ub97c \ubcf5\uc6d0\ud558\uc138\uc694."
+  _displayName: "\ubd81\ucabd \uad11\uc7a5\uc758 \uae30\ub85d"
+  _objectiveText: "\uc911\uc2ec \uac70\ub9ac\uc758 \ubd81\ucabd\uc5d0\uc11c \uc0c8 \uae30\ub85d\uc774 \ubc1c\uacac\ub418\uc5c8\uc2b5\ub2c8\ub2e4. \uc774\uc804\uc5d0 \ubcf5\uc6d0\ud55c \uc9c0\ub3c4\ub294 \uadf8\ub300\ub85c \ub454 \ucc44 \ubd81\ucabd \uacbd\uacc4\ub97c \ub113\ud600 \uad11\uc7a5\uacfc \ud68c\uad00\uc744 \uc774\uc5b4 \ubd99\uc774\uc138\uc694."
   _solution: {fileID: 11400000, guid: 3f9ea308399605a489dd406eed95697e, type: 2}
   _clues:
   - {fileID: 11400000, guid: a63412cc9a6b8e0409d0fbba1385d672, type: 2}
